@@ -2489,7 +2489,7 @@ var __QRCODE__ = (function () {
   var __TEMPLATE__ = false;
   if (__TEMPLATE__) {
     warn('这是源码模板（src/send.tpl.html），不能直接运行。\n'
-      + '请打开构建产物：sender/send.html');
+      + '请打开构建产物：web/send.html');
     return;
   }
 
@@ -3043,7 +3043,7 @@ var __QRCODE__ = (function () {
   }
 
   // 启动自检：库没加载成功时，把能判断的都摆出来（隔离机上不好开控制台）
-  var EXPECT_SIZE = '096339         '.replace(/\s+$/, '');
+  var EXPECT_SIZE = '096336         '.replace(/\s+$/, '');
   if (typeof __QRCODE__ !== 'function') {
     warn('编码库没有加载成功，页面没法工作。\n'
       + '  __QRCODE__ 类型：' + (typeof __QRCODE__)

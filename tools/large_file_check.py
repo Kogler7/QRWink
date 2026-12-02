@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _browser import kill_by_profile, profile_dir, sweep_stale, work_dir  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-SENDER = ROOT / "sender" / "send.html"
+SENDER = ROOT / "web" / "send.html"
 BROWSERS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",

@@ -29,7 +29,7 @@ from pathlib import Path
 from _browser import kill_by_profile, profile_dir, work_dir
 
 ROOT = Path(__file__).resolve().parents[1]
-SENDER = ROOT / "sender" / "send.html"
+SENDER = ROOT / "web" / "send.html"
 JSQR = ROOT / "vendor2d" / "jsQR.js"
 
 BROWSERS = [

@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _browser import kill_by_profile, profile_dir, work_dir
 
 ROOT = Path(__file__).resolve().parents[1]
-RECV = ROOT / "receiver" / "recv.html"
+RECV = ROOT / "web" / "recv.html"
 
 CAP = """<script>
 window.__ERR__ = [];

@@ -23,7 +23,7 @@ VENDOR = ROOT / "vendor2d"
 TASKS = [
     {
         "src": "send.tpl.html",
-        "out": ROOT / "sender" / "send.html",
+        "out": ROOT / "web" / "send.html",
         "lib_placeholder": "var __QRCODE__;",
         "lib_file": "qrcode.js",
         "lib_var": "__QRCODE__",
@@ -34,7 +34,7 @@ TASKS = [
     },
     {
         "src": "recv.tpl.html",
-        "out": ROOT / "receiver" / "recv.html",
+        "out": ROOT / "web" / "recv.html",
         "lib_placeholder": "var __JSQR__;",
         "lib_file": "jsQR.js",
         "lib_var": "__JSQR__",
@@ -172,9 +172,9 @@ def main() -> None:
     if not ok:
         sys.exit(1)
     print(f"\n完成 · {stamp}")
-    print("发送端直接用浏览器打开 sender/send.html（file:// 即可，不需要 WebGL）")
+    print("发送端直接用浏览器打开 web/send.html（file:// 即可，不需要 WebGL）")
     print("接收端要通过 http://127.0.0.1 打开（getDisplayMedia 要安全上下文）：")
-    print("  python receiver/serve.py  然后访问 /recv.html")
+    print("  python web/serve.py  然后访问 /recv.html")
 
 
 if __name__ == "__main__":

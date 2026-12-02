@@ -21,7 +21,7 @@ from pathlib import Path
 from _browser import kill_by_profile, profile_dir, work_dir
 
 ROOT = Path(__file__).resolve().parents[1]
-SENDER = ROOT / "sender" / "send.html"
+SENDER = ROOT / "web" / "send.html"
 BROWSERS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",

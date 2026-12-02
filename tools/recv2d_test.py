@@ -29,8 +29,8 @@ from pathlib import Path
 from _browser import kill_by_profile, profile_dir, work_dir
 
 ROOT = Path(__file__).resolve().parents[1]
-SENDER = ROOT / "sender" / "send.html"
-RECEIVER = ROOT / "receiver" / "recv.html"
+SENDER = ROOT / "web" / "send.html"
+RECEIVER = ROOT / "web" / "recv.html"
 QRCODE = ROOT / "vendor2d" / "qrcode.js"
 BROWSERS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
