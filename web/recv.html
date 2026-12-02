@@ -10264,7 +10264,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       <div class="card col">
         <div class="kv"><span>解析</span><b id="scr">0.0 屏/s</b></div>
         <div class="kv"><span>解码</span><b id="dec">— ms</b></div>
-        <div class="kv"><span>命中</span><b id="hit">0%</b></div>
+        <div class="kv"><span>命中 3s</span><b id="hit">0%</b></div>
         <div class="meter"><i id="hitbar"></i></div>
       </div>
     </div>
@@ -10322,6 +10322,7 @@ var __JSQR__ = (function () {
   var HEAD = 33;      // WNK/WNM + idx4 + total4 + ver2 + size8 + crc8 + fcrc4
 
   var st = {
+    hitT: [],                  // 最近 3 秒内命中的时刻
     running: false, stream: null, chunks: {}, total: 0, crc: 0, size: 0, name: '',
     got: 0, tries: 0, hits: 0, misses: 0, dup: 0, bad: 0, badM: 0, badF: 0, badV: 0, charsGot: 0, t0: 0,
     lastText: '', finished: false, lastProc: 0, ms: 0, msN: 0, beat: [], samp: [], scr: [],
@@ -10515,6 +10516,8 @@ var __JSQR__ = (function () {
   var ROI = null;             // {x, y, w, h}，视频像素坐标
   var roiCandidate = null;    // 待确认的位置（连续两次一致才采用）
   var roiMiss = 0;            // 锁定后连续解不出来的次数
+  var roiManual = false;      // 这块区域是用户手动画的：解不出也不许自动丢掉
+  var roiTrial = false;       // 这块框是「上次锁的位置」，暂时解不出来，还在试探
   var LOC = null;             // 最近一次成功解码的角点（当前帧坐标）
 
   function locBox(loc, w, h) {
@@ -10546,14 +10549,14 @@ var __JSQR__ = (function () {
 
   // box 是「当前这一帧」的坐标（可能已经是裁剪后的），offX/offY 是它在整屏里的偏移
   function noteBox(box, offX, offY, vw, vh) {
-    if (!box || window.__NOROI__) { return; }
+    if (!box || window.__NOROI__ || roiManual) { return; }
     var cand = clampRoi({ x: box.x + offX, y: box.y + offY, w: box.w, h: box.h }, vw, vh);
     if (!cand) { return; }
     if (roiCandidate) {
       var a = roiCandidate;
       if (Math.abs(a.x - cand.x) <= 12 && Math.abs(a.y - cand.y) <= 12 &&
           Math.abs(a.w - cand.w) <= 16 && Math.abs(a.h - cand.h) <= 16) {
-        ROI = cand; roiCandidate = null; roiMiss = 0; doneHash = 0;
+        ROI = cand; roiCandidate = null; roiMiss = 0; doneHash = 0; roiManual = false;
         grabShot(); drawPreview(); sync();     // 锁定后立刻改画「只显示这一块」
         return;
       }
@@ -10561,8 +10564,16 @@ var __JSQR__ = (function () {
     roiCandidate = cand;
   }
 
+  // 锁丢了但码多半还在原地：保留框继续试，别一上来就整窗扫（那要慢 4~5 倍）
+  function demoteRoi() {
+    if (!ROI) { return; }
+    roiTrial = true; roiMiss = 0; doneHash = 0;
+    sync();
+  }
+
   function clearRoi() {
     ROI = null; roiCandidate = null; roiMiss = 0; doneHash = 0;
+    roiManual = false; roiTrial = false;
     roiShot = null; roiShotT = 0;
     sync();
   }
@@ -11039,11 +11050,13 @@ var __JSQR__ = (function () {
     var head = vw ? '画面 ' + vw + '×' + vh : '画面 —';
     var where;
     if (ROI) {
-      where = '只解 ' + ROI.w + '×' + ROI.h;
+      where = '只解 ' + ROI.w + '×' + ROI.h
+        + (roiManual ? '（手动框选）' : (roiTrial ? '（试探旧框）' : '（自动锁定）'));
     } else {
       where = '<b>整屏扫描</b>（慢 4~5 倍，建议点「框选区域」只框住二维码）';
     }
-    var tail = '每批 ' + (v.msAvg || '—') + ' ms · 采样 ' + v.scrSps.toFixed(1) + ' 屏/s';
+    var tail = '每批 ' + (v.msAvg || '—') + ' ms · 采样 ' + v.scrSps.toFixed(1) + ' 屏/s'
+      + ' · 瞬时命中 ' + v.hit + '%（近 3 秒）· 累计 ' + (v.hitAll === undefined ? '—' : v.hitAll + '%');
     if (st.note && Date.now() < st.noteT) { tail = '<b>' + st.note + '</b> · ' + tail; }
     el.innerHTML = head + ' · ' + where + ' · ' + tail;
   }
@@ -11089,7 +11102,11 @@ var __JSQR__ = (function () {
               w: Math.abs(selA.x - selB.x), h: Math.abs(selA.y - selB.y) };
     selA = selB = null;
     var c = clampRoi(r, video.videoWidth, video.videoHeight);
-    if (c) { ROI = c; roiCandidate = null; roiMiss = 0; doneHash = 0; grabShot(); drawPreview(); sync(); }
+    if (c) {
+      ROI = c; roiCandidate = null; roiMiss = 0; doneHash = 0;
+      roiManual = true; roiTrial = false;
+      grabShot(); drawPreview(); sync();
+    }
     $('btnRegion').classList.remove('on');
     drawPreview();
   });
@@ -11151,8 +11168,11 @@ var __JSQR__ = (function () {
     function apply(texts, dt) {
       st.ms += dt; st.msN++;
       if (texts.length) {
-        st.hits++;                    // 这一次采样有收获（一屏最多三个帧）
+        st.hits++;                    // 累计命中（诊断行用）
+        st.hitT.push(ts);             // 最近 3 秒内的命中，算瞬时命中率用
+        while (st.hitT.length && ts - st.hitT[0] > 3000) { st.hitT.shift(); }
         roiMiss = 0;                  // 解出来了就清零，只有连续失败才判定「位置变了」
+        roiTrial = false;             // 试探框解出来了：正式锁回这块
         noteBox(locBox(LOC, w, h), sx, sy, vw, vh);
         var g0 = st.got;
         for (var ti = 0; ti < texts.length; ti++) {
@@ -11172,7 +11192,9 @@ var __JSQR__ = (function () {
         st.misses++;
         sentHash = 0;                 // 这一屏没解出来：放开，下一个采样再试一次
         // 锁着区域却连续解不出来：位置变了，放开重扫
-        if (ROI && ++roiMiss > 24) { clearRoi(); }
+        if (ROI && !roiManual && ++roiMiss > 24) {
+          if (!roiTrial) { demoteRoi(); } else { clearRoi(); }
+        }
         if (!ROI) { drawPreview(); }
         render();
       }
@@ -11334,7 +11356,7 @@ var __JSQR__ = (function () {
       + '　模块导出：' + (window.__LIBOUT__ || '无')
       + '　初始化异常：' + (window.__LIBERR__ || '无')
       + '\n  UA：' + navigator.userAgent
-      + '\n本文件应为 ' + '331341         '.replace(/\s+$/, '')
+      + '\n本文件应为 ' + '332896         '.replace(/\s+$/, '')
       + ' 字节；请核对大小（被截断就重新拷一份完整的过来）。');
   }
 
@@ -11500,8 +11522,13 @@ var __JSQR__ = (function () {
     }
     $('cur').textContent = curTxt;
 
+    // 瞬时命中率：最近 3 秒「有收获的采样 / 采样数」，和「解析 屏/s」同窗口。
+    // 调发送端帧率时看这个：帧率过高时它会先掉下来。
+    var hitNow = st.samp.length
+      ? Math.max(0, Math.min(100, Math.round(st.hitT.length / st.samp.length * 100))) : 0;
+    var hitAll = st.tries ? Math.round(st.hits / st.tries * 100) : 0;
     paintDash({ pc: pc, kbs: kbs, scrSps: scrSps, msAvg: msAvg,
-                hit: st.tries ? Math.round(st.hits / st.tries * 100) : 0 });
+                hit: hitNow, hitAll: hitAll });
     paintGaps(st.segs, missCount);
   }
 
@@ -11553,6 +11580,7 @@ var __JSQR__ = (function () {
     st.segs = { holes: 0, holesText: '', tail: '' };
     barInit();
     st.ms = 0; st.msN = 0; st.hits = 0; st.misses = 0; st.dup = 0;
+    st.hitT = [];
     st.bad = 0; st.badM = 0; st.badF = 0; st.badV = 0;
     st.tries = 0; st.t0 = Date.now();
     doneHash = 0; sentHash = 0;
