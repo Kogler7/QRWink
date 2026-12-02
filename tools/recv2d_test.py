@@ -207,7 +207,7 @@ RECV_PROBE = r"""
             var g = document.getElementById('gaps');
             return { pcd: tx('pnum'), frames: tx('pframes'), spd: tx('spd'), spd2: tx('spd2'),
                      cur: tx('cur'),
-                     scr: tx('scr'), dec: tx('dec'), hit: tx('hit'),
+                     scr: tx('scr'), dec: tx('dec'), hit: tx('hit'), diag: tx('diag'),
                      gaps: g ? Array.prototype.map.call(g.children, function (c) {
                        return c.textContent; }) : null };
           })(),

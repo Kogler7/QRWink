@@ -69,6 +69,9 @@
          font-variant-numeric: tabular-nums; white-space: nowrap; }
   #pct { color: #555; font: 12px/1 ui-monospace, Consolas, monospace;
          font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #diag { color: #8a93a3; font: 11px/1.5 ui-monospace, Consolas, monospace;
+          font-variant-numeric: tabular-nums; min-height: 16px; }
+  #diag b { color: #c2410c; font-weight: 600; }
   #gaps { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { font: 11px/1.7 ui-monospace, Consolas, monospace; padding: 0 8px;
           border-radius: 999px; background: #fff4e5; color: #92400e;
@@ -10281,6 +10284,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       <span id="cur"></span>
       <span id="pct">0%</span>
     </div>
+    <div id="diag"></div>
     <div id="gaps"></div>
   </div>
 </div>
@@ -11014,6 +11018,7 @@ var __JSQR__ = (function () {
     $('hit').textContent = v.hit + '%';
     $('hitbar').style.width = Math.max(0, Math.min(100, v.hit)) + '%';
     paintRing(v.pc);
+    paintDiag(v);
     // 走势每 400ms 采一个点，约 30 秒窗口
     var now = Date.now();
     if (now - (st.sparkT || 0) > 400) {
@@ -11022,6 +11027,25 @@ var __JSQR__ = (function () {
       if (st.spark.length > 75) { st.spark.shift(); }
       paintSpark();
     }
+  }
+
+  // 一行诊断：分辨率、是否锁定了区域、每次解码的代价。
+  // 这三样决定了「收得快不快」——没锁定时整窗扫，解码要一两百毫秒，
+  // 发送端一秒钟切八九屏就跟不上了。
+  function paintDiag(v) {
+    var el = $('diag');
+    if (!el) { return; }
+    var vw = video.videoWidth, vh = video.videoHeight;
+    var head = vw ? '画面 ' + vw + '×' + vh : '画面 —';
+    var where;
+    if (ROI) {
+      where = '只解 ' + ROI.w + '×' + ROI.h;
+    } else {
+      where = '<b>整屏扫描</b>（慢 4~5 倍，建议点「框选区域」只框住二维码）';
+    }
+    var tail = '每批 ' + (v.msAvg || '—') + ' ms · 采样 ' + v.scrSps.toFixed(1) + ' 屏/s';
+    if (st.note && Date.now() < st.noteT) { tail = '<b>' + st.note + '</b> · ' + tail; }
+    el.innerHTML = head + ' · ' + where + ' · ' + tail;
   }
 
   // 缺块用标签表示：琥珀=空洞（要回退重发）、灰=还没走到、红=坏帧
@@ -11148,7 +11172,7 @@ var __JSQR__ = (function () {
         st.misses++;
         sentHash = 0;                 // 这一屏没解出来：放开，下一个采样再试一次
         // 锁着区域却连续解不出来：位置变了，放开重扫
-        if (ROI && ++roiMiss > 10) { clearRoi(); }
+        if (ROI && ++roiMiss > 24) { clearRoi(); }
         if (!ROI) { drawPreview(); }
         render();
       }
@@ -11202,7 +11226,14 @@ var __JSQR__ = (function () {
     if (st.doneGen[gk]) { return render(dt); }          // 这个文件刚收完，发送端还在播，跳过
     if (st.gen && st.gen !== gk) {
       // 发送端换文件了：不打断采集，只清空数据重新开始
-      if (st.got) { err(''); resetForNext(gk); }
+      if (st.got) {
+        err('');
+        // 换档位会把每帧字节数改掉，已收的字节接不上，只能从头发；
+        // 但用户不知道这件事，所以明说一句，免得以为卡死了
+        st.note = '发送端换了档位或文件，已从第 0 屏重开';
+        st.noteT = Date.now() + 12000;
+        resetForNext(gk);
+      }
       else { st.gen = gk; }
     }
     if (!st.total) {
@@ -11303,7 +11334,7 @@ var __JSQR__ = (function () {
       + '　模块导出：' + (window.__LIBOUT__ || '无')
       + '　初始化异常：' + (window.__LIBERR__ || '无')
       + '\n  UA：' + navigator.userAgent
-      + '\n本文件应为 ' + '329878         '.replace(/\s+$/, '')
+      + '\n本文件应为 ' + '331341         '.replace(/\s+$/, '')
       + ' 字节；请核对大小（被截断就重新拷一份完整的过来）。');
   }
 
