@@ -1248,22 +1248,25 @@ var __JSQR__;
   }
 
   // ---------- 进度条：缺口地图 ----------
-  // 480 列覆盖整份文件：蓝=已收完，浅蓝=部分收到，灰=缺口；中间的空洞再压一条琥珀
-  var BARCOLS = 240;          // 列宽约 3px：一列差一帧也能形成看得见的块，不被邻列盖掉
+  // 整份文件映射到若干列：蓝=已收完，浅蓝=部分收到，灰=还没收到
+  // 列数上限：~700px 宽时一列约 3px，一列差一帧也能形成看得见的块、不被邻列盖掉。
+  // 实际列数按总帧数收窄（见 barInit）：帧少时一列一帧，条是连续的，不会摊成断续的点。
+  var BARCOLS = 240;
 
-  function colOf(i) { return Math.floor(i * BARCOLS / (st.total || 1)); }
+  function colOf(i) { return Math.floor(i * (st.cols || 1) / (st.total || 1)); }
 
   function barInit() {
-    var n = st.total || 0, i, c;
-    st.colGot = new Uint32Array(BARCOLS);
-    st.colWant = new Uint32Array(BARCOLS);
+    var n = st.total || 0, i;
+    st.cols = Math.max(1, Math.min(BARCOLS, n || 1));
+    st.colGot = new Uint32Array(st.cols);
+    st.colWant = new Uint32Array(st.cols);
     for (i = 0; i < n; i++) { st.colWant[colOf(i)]++; }
   }
 
   function noteFrame(idx) {
     if (!st.colGot || !st.total) { return; }
     var c = colOf(idx);
-    if (c >= 0 && c < BARCOLS) { st.colGot[c]++; }
+    if (c >= 0 && c < st.cols) { st.colGot[c]++; }
   }
 
   function paintBar() {
@@ -1276,18 +1279,19 @@ var __JSQR__;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
-    var ty = Math.round(h * 0.30), th = Math.round(h * 0.32), c, cw = w / BARCOLS;
+    var cols = st.cols || 1;
+    var ty = Math.round(h * 0.30), th = Math.round(h * 0.32), c, cw = w / cols;
     g.fillStyle = '#e5e8ee';
     g.fillRect(0, ty, w, th);
 
     if (!st.total || !st.colGot) { return; }
 
     // 每列的像素边界按整像素取整：相邻列不再互相压边，一列缺口不会被两侧蓝色吃掉
-    var bx = new Int32Array(BARCOLS + 1);
-    for (c = 0; c <= BARCOLS; c++) { bx[c] = Math.round(c * cw); }
+    var bx = new Int32Array(cols + 1);
+    for (c = 0; c <= cols; c++) { bx[c] = Math.round(c * cw); }
 
     var reached = 0;
-    for (c = 0; c < BARCOLS; c++) {
+    for (c = 0; c < cols; c++) {
       if (st.colGot[c]) { reached = c; }
     }
     // 先画收齐的列（蓝），再画没收齐的（浅蓝/琥珀），后者永远不会被前者盖住
