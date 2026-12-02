@@ -17,42 +17,44 @@
   button.plain { background: #eef1f6; color: #1f2937; font-weight: 500; }
   #roiInfo { color: #6b7280; font: 12px/1 ui-monospace, Consolas, monospace; }
 
-  /* 分区域：宽屏预览在左、数据在右；竖长窗口预览在上、缺口条紧接其后、数据卡沉底 */
+  /* 默认：上下布局。接收端窗口在实际使用中通常是竖长的（宽 < 高），
+     所以默认就让预览占满上方、缺口条紧跟其后、数据卡压成一行贴底。 */
   #app { box-sizing: border-box; height: 100%; display: grid; gap: 12px; padding: 12px;
-         grid-template-columns: minmax(0, 1fr) 336px;
-         grid-template-rows: auto minmax(0, 1fr) auto;
-         grid-template-areas: "bar bar" "stage side" "foot foot"; }
+         grid-template-columns: minmax(0, 1fr);
+         grid-template-rows: auto minmax(0, 1fr) auto auto;
+         grid-template-areas: "bar" "stage" "foot" "side"; }
   #bar { grid-area: bar; }
-  #stage { grid-area: stage; }
+  #stage { min-width: 0; min-height: 0; position: relative; background: #0b1220;
+           border-radius: 10px; overflow: hidden; grid-area: stage; }
   #side { grid-area: side; }
   #foot { grid-area: foot; }
 
-  #stage { min-width: 0; min-height: 0; position: relative; background: #0b1220;
-           border-radius: 10px; overflow: hidden; }
   #preview { display: block; width: 100%; height: 100%; }
   #hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
           color: #64748b; font-size: 13px; text-align: center; padding: 0 24px;
           pointer-events: none; }
   #hint.hide { display: none; }
 
-  #side { display: flex; flex-direction: column; gap: 10px;
-          min-height: 0; overflow-y: auto; }
+  #side { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10px; min-height: 0; }
 
-  #dash { display: flex; flex-direction: column; gap: 10px; }
+  /* 三块卡等分一行：用 grid 保证内容再宽也不会换行把预览挤小 */
+  #dash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 8px; width: 100%; }
   #dash .card { background: #fff; border: 1px solid #e6eaf2; border-radius: 10px;
-                padding: 10px 12px; display: flex; align-items: center; gap: 12px; }
+                padding: 8px 10px; display: flex; align-items: center; gap: 8px;
+                min-width: 0; overflow: hidden; }
   #dash .card.wide { flex-direction: column; align-items: stretch; gap: 6px; }
   #dash .card.col { flex-direction: column; align-items: stretch; gap: 5px; }
-  #ring { display: block; }
+  #ring { display: block; width: 52px; height: 52px; }
   .num { display: flex; flex-direction: column; }
-  .num b { font: 700 22px/1.15 system-ui, "Microsoft YaHei", sans-serif;
+  .num b { font: 700 18px/1.15 system-ui, "Microsoft YaHei", sans-serif;
            font-variant-numeric: tabular-nums; }
   .num span { color: #6b7280; font: 11px/1.6 ui-monospace, Consolas, monospace; }
   .row { display: flex; align-items: baseline; gap: 8px; }
-  .row b { font: 700 20px/1.15 system-ui, "Microsoft YaHei", sans-serif;
+  .row b { font: 700 16px/1.15 system-ui, "Microsoft YaHei", sans-serif;
            font-variant-numeric: tabular-nums; }
   .row span { color: #6b7280; font: 11px/1.4 ui-monospace, Consolas, monospace; }
-  #spark { display: block; width: 100%; height: 42px; }
+  #spark { display: block; width: 100%; height: 26px; }
   .kv { display: flex; justify-content: space-between; gap: 10px; color: #6b7280;
         font: 11px/1.5 ui-monospace, Consolas, monospace; }
   .kv b { color: #111; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -78,7 +80,7 @@
   #stat { position: absolute; width: 1px; height: 1px; overflow: hidden;
           clip-path: inset(50%); white-space: pre-wrap; }
 
-  #speed { display: none; }
+  #speed { display: none; flex: 1 1 100%; }
   #speed table { border-collapse: collapse; width: 100%;
                  font: 12px/1.5 ui-monospace, Consolas, monospace; }
   #speed th, #speed td { padding: 3px 8px; text-align: right; border-bottom: 1px solid #eceff4; }
@@ -89,28 +91,25 @@
   #speed tr.dim td { color: #9aa3b2; }
   #verdict { font-weight: 600; margin-bottom: 6px; }
   #note { margin-top: 6px; color: #777; font-size: 12px; white-space: pre-wrap; }
-  #done { display: none; padding: 8px 10px; background: #e9f8f0; border-radius: 8px; }
-  #err { display: none; padding: 8px 10px; background: #fdeaea;
-         border-radius: 8px; white-space: pre-wrap; }
+  #done { display: none; padding: 8px 10px; background: #e9f8f0; border-radius: 8px;
+          flex: 1 1 100%; }
+  #err { display: none; padding: 8px 10px; background: #fdeaea; border-radius: 8px;
+         white-space: pre-wrap; flex: 1 1 100%; }
   a { color: #2563eb; }
 
-  /* 竖长窗口（左右分半的常用布局）：预览尽量大，缺口条紧跟其后，数据卡压成一行 */
-  @media (max-width: 1100px) {
-    #app { grid-template-columns: minmax(0, 1fr);
-           grid-template-rows: auto minmax(0, 1fr) auto auto;
-           grid-template-areas: "bar" "stage" "foot" "side"; }
-    #side { flex-direction: row; flex-wrap: wrap; overflow: visible; }
-    /* 三块卡等分一行：用 grid 保证不会因为内容撑宽而换行把预览挤小 */
-    #dash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 8px; width: 100%; }
-    #dash .card { min-width: 0; padding: 8px 10px; gap: 8px; overflow: hidden; }
-    #dash .card.wide, #dash .card.col { padding: 8px 10px; }
-    #ring { width: 52px; height: 52px; }
-    .num b { font-size: 18px; }
-    .row b { font-size: 16px; }
-    #spark { height: 26px; }
-    #done, #err { flex: 1 1 100%; padding: 6px 10px; font-size: 12px; }
-    #speed { flex: 1 1 100%; }
+  /* 只有「够宽且明显更宽于高」的窗口才把数据栏挪到右边 */
+  @media (min-width: 900px) and (min-aspect-ratio: 3/2) {
+    #app { grid-template-columns: minmax(0, 1fr) 336px;
+           grid-template-rows: auto minmax(0, 1fr) auto;
+           grid-template-areas: "bar bar" "stage side" "foot foot"; }
+    #side { flex-direction: column; flex-wrap: nowrap; gap: 10px; overflow-y: auto; }
+    #dash { display: flex; flex-direction: column; gap: 10px; width: auto; }
+    #dash .card { padding: 10px 12px; gap: 12px; overflow: visible; }
+    #ring { width: 72px; height: 72px; }
+    .num b { font-size: 22px; }
+    .row b { font-size: 20px; }
+    #spark { height: 42px; }
+    #done, #err, #speed { flex: none; }
   }
   /* 更窄的窗口（1366 屏分半）：收紧外边距，去掉走势图，数值小一号 */
   @media (max-width: 760px) {
