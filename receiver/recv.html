@@ -13,11 +13,7 @@
   button.plain { background: #eef1f6; color: #1f2937; font-weight: 500; }
   #preview { display: block; margin-top: 10px; background: #000; border-radius: 8px; max-width: 100%; }
   #barrow { display: flex; align-items: center; gap: 10px; margin-top: 14px; max-width: 640px; }
-  #track { flex: 1; height: 14px; position: relative; }
-  #track > i { position: absolute; left: 0; right: 0; top: 5px; height: 4px;
-               background: #e5e8ee; border-radius: 2px; }
-  #prog { position: absolute; left: 0; top: 5px; height: 4px; width: 0;
-          background: #2563eb; border-radius: 2px; transition: width .12s linear; }
+  #gapbar { flex: 1; height: 18px; display: block; }
   #pct { color: #555; font-variant-numeric: tabular-nums; white-space: nowrap;
          font: 12px/1 ui-monospace, Consolas, monospace; }
   #stat { margin-top: 8px; color: #444; font: 12px/1.6 ui-monospace, Consolas, monospace;
@@ -10159,7 +10155,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 <canvas id="preview" width="640" height="360"></canvas>
 
     <div id="barrow">
-      <div id="track"><i></i><b id="prog"></b></div>
+      <canvas id="gapbar" height="18"></canvas>
       <span id="pct">0%</span>
     </div>
 <div id="stat"></div>
@@ -10211,7 +10207,9 @@ var __JSQR__ = (function () {
     lastText: '', finished: false, lastProc: 0, ms: 0, msN: 0, beat: [], samp: [], scr: [],
     // 一个文件 = (总帧数, 字节数, CRC)；收完的记进 doneGen，避免同一个文件重复生成链接
     gen: '', doneGen: {}, doneList: [],
-    missAt: 0, missList: []
+    missAt: 0, missList: [], segs: { holes: 0, holesText: '', tail: '' },
+    segGot: -1, segTotal: -1,
+    colGot: null, colWant: null
   };
 
   var CRC_TABLE = (function () {
@@ -10857,10 +10855,12 @@ var __JSQR__ = (function () {
       st.gen = gk;
       st.total = total; st.crc = crc; st.size = size;
       st.t0 = st.t0 || Date.now();
+      barInit();
     }
     if (st.chunks[idx] === undefined) {
       st.chunks[idx] = payload;
       st.got++;
+      noteFrame(idx);
       st.charsGot += payload.length;
       // 速率按最近 3 秒算（和发送端一致）：累计平均会把丢帧后等下一轮的时间摊进去，看着偏低
       st.beat.push({ t: Date.now(), b: payload.length });
@@ -10947,13 +10947,96 @@ var __JSQR__ = (function () {
       + '　模块导出：' + (window.__LIBOUT__ || '无')
       + '　初始化异常：' + (window.__LIBERR__ || '无')
       + '\n  UA：' + navigator.userAgent
-      + '\n本文件应为 ' + '309580         '.replace(/\s+$/, '')
+      + '\n本文件应为 ' + '313191         '.replace(/\s+$/, '')
       + ' 字节；请核对大小（被截断就重新拷一份完整的过来）。');
+  }
+
+  // ---------- 进度条：缺口地图 ----------
+  // 480 列覆盖整份文件：蓝=已收完，浅蓝=部分收到，灰=缺口；中间的空洞再压一条琥珀
+  var BARCOLS = 480;
+
+  function colOf(i) { return Math.floor(i * BARCOLS / (st.total || 1)); }
+
+  function barInit() {
+    var n = st.total || 0, i, c;
+    st.colGot = new Uint32Array(BARCOLS);
+    st.colWant = new Uint32Array(BARCOLS);
+    for (i = 0; i < n; i++) { st.colWant[colOf(i)]++; }
+  }
+
+  function noteFrame(idx) {
+    if (!st.colGot || !st.total) { return; }
+    var c = colOf(idx);
+    if (c >= 0 && c < BARCOLS) { st.colGot[c]++; }
+  }
+
+  function paintBar() {
+    var cv = $('gapbar');
+    var w = cv.clientWidth || 600, h = 18;
+    var dpr = window.devicePixelRatio || 1;
+    var pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+
+    var ty = 4, th = 6, c, cw = w / BARCOLS;
+    g.fillStyle = '#e5e8ee';
+    g.fillRect(0, ty, w, th);
+
+    if (!st.total || !st.colGot) { return; }
+
+    var reached = 0;
+    for (c = 0; c < BARCOLS; c++) {
+      if (st.colGot[c]) { reached = c; }
+    }
+    for (c = 0; c <= reached; c++) {
+      var want = st.colWant[c], got = st.colGot[c];
+      if (!want || !got) { continue; }
+      g.fillStyle = got >= want ? '#2563eb' : '#93b4f5';
+      g.fillRect(Math.floor(c * cw), ty, Math.ceil(cw) + 0.5, th);
+    }
+    // 中间的空洞：已经越过它、但它还是空的 —— 这些才需要手动回退重发
+    for (c = 0; c <= reached; c++) {
+      if (st.colWant[c] && !st.colGot[c]) {
+        g.fillStyle = '#f59e0b';
+        g.fillRect(Math.floor(c * cw), ty + th + 1, Math.ceil(cw) + 0.5, 2);
+      }
+    }
+  }
+
+  // 缺口按「屏」分段：发送端的进度条就是按屏拖的，这里直接给屏号和位置百分比。
+  // 分两类：已经越过、还空着的（空洞，必须回退重发）和还没走到的（尾部，等它播过去）。
+  function missSegs() {
+    var n = st.total, i, end = -1, s = -1, out = [], k;
+    for (i = n - 1; i >= 0; i--) { if (st.chunks[i] !== undefined) { end = i; break; } }
+    for (i = 0; i < n; i++) {
+      if (st.chunks[i] === undefined) { if (s < 0) { s = i; } }
+      else if (s >= 0) { out.push([s, i - 1]); s = -1; }
+    }
+    if (s >= 0) { out.push([s, n - 1]); }
+
+    var ch = MODE || 1, screens = Math.max(1, Math.ceil(n / ch));
+    function pc(screen) { return ((screen + 1) / screens * 100).toFixed(1); }
+    function label(seg) {
+      var a = Math.floor(seg[0] / ch), b = Math.floor(seg[1] / ch);
+      return (a === b ? '屏 ' + (a + 1) : '屏 ' + (a + 1) + '–' + (b + 1))
+        + '（' + pc(a) + (b > a ? '–' + pc(b) : '') + '%）';
+    }
+    var holes = [], tail = null;
+    for (k = 0; k < out.length; k++) {
+      if (out[k][1] > end) { tail = out[k]; } else { holes.push(out[k]); }
+    }
+    var limit = 5, h = [], s2;
+    for (k = 0; k < holes.length && k < limit; k++) { h.push(label(holes[k])); }
+    var holesText = h.join('、') + (holes.length > limit ? ' …共 ' + holes.length + ' 段' : '');
+    return { holes: holes.length, holesText: holesText,
+             tail: tail ? label(tail) : '' };
   }
 
   function render(dt) {
     var i, pc = st.total ? st.got / st.total * 100 : 0;
-    $('prog').style.width = pc.toFixed(1) + '%';
+    paintBar();
     $('pct').textContent = st.total
       ? pc.toFixed(1) + '%  ' + st.got + '/' + st.total + ' 帧'
       : '0%';
@@ -10968,20 +11051,24 @@ var __JSQR__ = (function () {
     var avg = secs > 1 ? (st.charsGot * 2 / 3 / 1024 / secs) : 0;   // 全程平均
     // 缺帧清单：大文件有几万帧，全量扫描太贵，限制成每秒一次、最多列 12 个。
     // 数量用 total-got 算，采样只用来列前几个帧号。
-    // 列表缓存起来：每秒只扫一次，但每次刷新都要有内容可显示
-    var miss = st.missList || [], missCount = st.total ? st.total - st.got : 0;
-    if (now - (st.missAt || 0) > 1000) {
-      st.missAt = now;
-      miss = [];
-      for (i = 0; i < st.total && miss.length < 12; i++) {
-        if (st.chunks[i] === undefined) { miss.push(i); }
-      }
-      st.missList = miss;
+    // 缺口段：收到的帧数或总帧数变了就重算一次（几万帧全扫也就几十微秒）
+    var missCount = st.total ? st.total - st.got : 0;
+    if (st.got !== st.segGot || st.total !== st.segTotal) {
+      st.segs = missSegs();
+      st.segGot = st.got;
+      st.segTotal = st.total;
     }
     var missLine = '';
     if (st.total && st.got < st.total) {
-      var head = miss.slice(0, 8).join(',') + (miss.length > 8 ? ' …' : '');
-      missLine = '\n还缺 ' + missCount + ' 帧（' + head + '），发送端下一轮会补';
+      var sg = st.segs || { holes: 0, holesText: '', tail: '' };
+      missLine = '\n还缺 ' + missCount + ' 帧';
+      if (sg.holes) { missLine += ' · 空洞 ' + sg.holes + ' 处：' + sg.holesText; }
+      if (sg.tail) { missLine += '\n未到达：' + sg.tail; }
+      if (sg.holes) {
+        missLine += '\n　→ 空洞拖发送端进度条到对应屏重发；尾部只等它播过去，或直接跳过去更快';
+      } else if (sg.tail) {
+        missLine += '\n　→ 没有空洞，等发送端播到那里即可（也可把进度条拖过去）';
+      }
     }
     var sps = st.samp.length > 1
       ? (st.samp.length - 1) / ((st.samp[st.samp.length - 1] - st.samp[0]) / 1000) : 0;
@@ -11045,7 +11132,9 @@ var __JSQR__ = (function () {
     st.beat = []; st.samp = []; st.scr = [];
     st.total = 0; st.size = 0; st.crc = 0; st.name = '';
     st.gen = gk || ''; st.finished = false; st.lastText = '';
-    st.missList = []; st.missAt = 0;
+    st.missList = []; st.missAt = 0; st.segGot = -1; st.segTotal = -1;
+    st.segs = { holes: 0, holesText: '', tail: '' };
+    barInit();
     st.ms = 0; st.msN = 0; st.hits = 0; st.misses = 0; st.dup = 0;
     st.bad = 0; st.badM = 0; st.badF = 0; st.badV = 0;
     st.tries = 0; st.t0 = Date.now();

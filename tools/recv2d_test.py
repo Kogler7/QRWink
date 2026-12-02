@@ -81,10 +81,12 @@ RECV_PROBE = r"""
 <script src="qrcode.js"></script>
 <script>
 (function () {
-  var SCREENS = __SCREENS__.concat(__SCREENS2__);   // A 的屏接 B 的屏，循环播
+  var ONLYA = __ONLYA__;              // 只播第一个文件：验证缺块显示时不被换文件打断
+  var SCREENS = ONLYA ? __SCREENS__ : __SCREENS__.concat(__SCREENS2__);
   var TEXTS = __TEXTS__, BAD = __BAD__;   // TEXTS[s] = 该屏各通道的文本
   var BAD_CS = __BADCS__;             // 篡改哪些通道（彩色只改 G；灰度三个都改）
   var HOLD = __HOLD__;                // 每屏停留毫秒数
+  var SKIP = __SKIP__ || {};          // 这些屏永远不播，用来制造中间空洞
   var WAIT = __WAIT__;                // 探针最多等多久
 
   // 按同样规则渲染一个码（每模块 1 像素，含 4 模块静区）
@@ -126,6 +128,7 @@ RECV_PROBE = r"""
     var OX = Math.round((SW - imgs[0].width) / 2), OY = Math.round((SH - imgs[0].height) / 2);
     var timer = setInterval(function () {
       var g = idx % imgs.length;
+      if (SKIP[g]) { idx++; return; }          // 这一屏整个不播：接收端会留下空洞
       ctx.fillStyle = '#e9ecef'; ctx.fillRect(0, 0, SW, SH);
       ctx.drawImage(imgs[g], OX, OY);
       if (badQr && g === BAD && badShown < 2) {
@@ -260,6 +263,22 @@ def run_page(browser: str, url: str, work: Path, tag: str, timeout: int) -> None
     )
 
 
+def _skipjson(spec: str) -> str:
+    """--skip 3,4 / --skip 3-5 → {"3": 1, "4": 1} / {"3":1,...,"5":1}"""
+    out = {}
+    for part in (spec or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            for k in range(int(a), int(b) + 1):
+                out[str(k)] = 1
+        else:
+            out[str(int(part))] = 1
+    return json.dumps(out)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--size", type=int, default=6000)
@@ -273,6 +292,10 @@ def main() -> None:
     ap.add_argument("--shot", default="", help="把接收端预览图存成 PNG，用来眼看")
     ap.add_argument("--expect", type=int, default=1,
                     help="期望收到几个文件（发送端会依次播 --expect 个）")
+    ap.add_argument("--single", action="store_true",
+                     help="只播放第一个文件（配合 --skip 验证缺块显示）")
+    ap.add_argument("--skip", default="",
+                    help="永不播放的屏号（0 起，逗号分隔或 a-b 区间），用来制造中间空洞")
     ap.add_argument("--hold", type=int, default=260,
                     help="每屏停留多少毫秒（越小越接近「鼠标拉着进度条狂滚」）")
     ap.add_argument("--corrupt", type=int, default=-2,
@@ -349,6 +372,8 @@ def main() -> None:
                   .replace("__BAD__", str(args.corrupt))
                   .replace("__BADCS__", "[1]" if args.ch == 3 else "[0,1,2]")
                   .replace("__HOLD__", str(args.hold))
+                  .replace("__SKIP__", _skipjson(args.skip))
+                  .replace("__ONLYA__", "true" if args.single else "false")
                   .replace("__SW__", str(args.screen_w))
                   .replace("__SH__", str(args.screen_h))
                   .replace("__EXPECT__", str(args.expect))

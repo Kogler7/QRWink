@@ -52,6 +52,17 @@ python receiver/serve.py
 收完一个文件后采集不会中断：换一个文件继续发，接收端会自动开始收新的，
 最近 6 个文件的链接都留在页面上。
 
+**进度条会标出缺哪一段**：蓝色是已收，灰色是还没播到，中间的琥珀下划线是空洞
+（已经越过、却没有收到）。状态栏同时给出屏号，比如：
+
+```
+还缺 17763 帧 · 空洞 2 处：屏 703–906（3.8–4.8%）、屏 2341–2398（12.5–12.8%）
+未到达：屏 4215–10000（42.2–100.0%）
+```
+
+把发送端的进度条拖到对应位置重发那一段就行，不用等它转完一整圈
+（100 MB 一圈要 40 分钟）。发送端的进度条也是按屏计的，屏号可以直接对着用。
+
 ## 工作原理
 
 ### 帧格式
@@ -147,6 +158,7 @@ python tools/build_2d.py
 | `python tools/recv2d_test.py --size 30000` | 端到端：真实接收端 + 模拟采集流 |
 | `python tools/recv2d_test.py --ch 1` | 同上，灰度模式 |
 | `python tools/recv2d_test.py --expect 2` | 连续接收两个文件 |
+| `python tools/recv2d_test.py --skip 3-4 --single` | 缺块显示：跳过两屏，检查「空洞/未到达」的位置提示 |
 | `python tools/ui_seek_check.py` | 交互：暂停、滚轮换屏、进度条拖拽 |
 | `python tools/layout_check.py` | 多种窗口尺寸下二维码是否被遮挡 |
 | `python tools/send_rate_check.py --size 185000` | 发送端实测帧率与编码耗时 |
