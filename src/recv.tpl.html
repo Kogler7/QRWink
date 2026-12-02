@@ -206,6 +206,8 @@ var __JSQR__;
 
   var st = {
     hitT: [],                  // 最近 3 秒内命中的时刻
+    msT: [],                   // 最近 3 秒每次解码的耗时 [时刻, ms]
+    curIdx: undefined,         // 最近解出来的一帧（重复帧也算）：发送端当前播到哪
     running: false, stream: null, chunks: {}, total: 0, crc: 0, size: 0, name: '',
     got: 0, tries: 0, hits: 0, misses: 0, dup: 0, bad: 0, badM: 0, badF: 0, badV: 0, charsGot: 0, t0: 0,
     lastText: '', finished: false, lastProc: 0, ms: 0, msN: 0, beat: [], samp: [], scr: [],
@@ -1050,6 +1052,8 @@ var __JSQR__;
 
     function apply(texts, dt) {
       st.ms += dt; st.msN++;
+      st.msT.push([ts, dt]);
+      while (st.msT.length && ts - st.msT[0][0] > 3000) { st.msT.shift(); }
       if (texts.length) {
         st.hits++;                    // 累计命中（诊断行用）
         st.hitT.push(ts);             // 最近 3 秒内的命中，算瞬时命中率用
@@ -1063,9 +1067,7 @@ var __JSQR__;
         }
         // 只有这一屏带来了新帧才算「解析了一屏」，否则同一屏会被重复计数
         if (st.got > g0) {
-          var nowScr = Date.now();
-          st.scr.push(nowScr);
-          while (st.scr.length && nowScr - st.scr[0] > 3000) { st.scr.shift(); }
+          // 有新帧：正常
         } else {
           // 采到的是上一屏的残影（采集帧率跟不上切换），这一屏等于白采：允许马上再采一次。
           // 真静止的画面不会刷屏，因为「整屏已解出」会先把它挡掉。
@@ -1126,6 +1128,8 @@ var __JSQR__;
 
     // 帧级校验：不通过就当场丢掉，等这一帧下一轮重播（不污染已收好的其它帧）
     if (fcrc(hex(idx, 4), payload) !== f) { st.bad++; st.badF++; return render(dt); }
+    // 这一帧是好的 → 它就是发送端此刻在播的地方，哪怕内容早就收过了（重复帧）
+    st.curIdx = idx;
 
     var gk = total + '|' + size + '|' + crc;
     if (st.doneGen[gk]) { return render(dt); }          // 这个文件刚收完，发送端还在播，跳过
@@ -1295,11 +1299,12 @@ var __JSQR__;
         g.fillRect(Math.floor(c * cw), ty + th + 1, Math.ceil(cw) + 0.5, 2);
       }
     }
-    // 当前收到的屏：游标随帧移动，拿它和发送端进度条对位
-    if (st.lastIdx !== undefined) {
+    // 发送端当前播到哪一屏：游标跟着它走（重复帧也跟，绕回重播时就回到左边）
+    var curAt = st.curIdx === undefined ? st.lastIdx : st.curIdx;
+    if (curAt !== undefined) {
       var ch = MODE || 1;
       var screens = Math.max(1, Math.ceil(st.total / ch));
-      var scr = Math.floor(st.lastIdx / ch);
+      var scr = Math.floor(curAt / ch);
       var x = (scr + 0.5) / screens * w;
       var bandW = Math.max(2, w / screens);
       g.fillStyle = 'rgba(234,88,12,.16)';
@@ -1378,9 +1383,17 @@ var __JSQR__;
     }
     var sps = st.samp.length > 1
       ? (st.samp.length - 1) / ((st.samp[st.samp.length - 1] - st.samp[0]) / 1000) : 0;
-    var msAvg = st.msN ? Math.round(st.ms / st.msN) : 0;
-    var scrSps = st.scr.length > 1
-      ? (st.scr.length - 1) / ((st.scr[st.scr.length - 1] - st.scr[0]) / 1000) : 0;
+    var msAvg = 0;
+    if (st.msT.length) {
+      var i2, sum2 = 0;
+      for (i2 = 0; i2 < st.msT.length; i2++) { sum2 += st.msT[i2][1]; }
+      msAvg = Math.round(sum2 / st.msT.length);
+    }
+    // 解析屏率 = 最近 3 秒解出来的屏数（重复播到的屏也算：它反映发送端播得多快、接收端吃得下多少）
+    var scrSps = 0;
+    if (st.hitT.length > 1) {
+      scrSps = (st.hitT.length - 1) / ((st.hitT[st.hitT.length - 1] - st.hitT[0]) / 1000);
+    }
     // 采样明显跟不上时，把原因说出来：多半是页面在后台被浏览器限流
     var limitLine = '';
     if (st.running) {
@@ -1400,8 +1413,9 @@ var __JSQR__;
       + missLine;
 
     var curTxt = '';
-    if (st.lastIdx !== undefined && st.total) {
-      curTxt = '屏 ' + (Math.floor(st.lastIdx / (MODE || 1)) + 1);
+    var atIdx = st.curIdx === undefined ? st.lastIdx : st.curIdx;
+    if (atIdx !== undefined && st.total) {
+      curTxt = '屏 ' + (Math.floor(atIdx / (MODE || 1)) + 1);
     }
     $('cur').textContent = curTxt;
 
@@ -1430,6 +1444,7 @@ var __JSQR__;
         st.finished = false;
         st.chunks = {};
         st.got = 0; st.charsGot = 0; st.beat = []; st.scr = [];
+        st.hitT = []; st.msT = []; st.curIdx = undefined;
         render();
         return;
       }
@@ -1454,7 +1469,7 @@ var __JSQR__;
   // 清空这一次的接收状态，采集流 / 锁定区域 / 模式都不动
   function resetForNext(gk) {
     st.chunks = {}; st.got = 0; st.charsGot = 0;
-    st.beat = []; st.samp = []; st.scr = [];
+    st.beat = []; st.samp = []; st.scr = []; st.hitT = []; st.msT = []; st.curIdx = undefined;
     st.total = 0; st.size = 0; st.crc = 0; st.name = '';
     st.gen = gk || ''; st.finished = false; st.lastText = '';
     st.missList = []; st.missAt = 0; st.segGot = -1; st.segTotal = -1;

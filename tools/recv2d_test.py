@@ -88,6 +88,7 @@ RECV_PROBE = r"""
   var HOLD = __HOLD__;                // 每屏停留毫秒数
   var SKIP = __SKIP__ || {};          // 这些屏永远不播，用来制造中间空洞
   var WAIT = __WAIT__;                // 探针最多等多久
+  var AFTER = __AFTER__ || 0;         // 收完之后再等多久才取样（看界面是否还在动）
 
   // 按同样规则渲染一个码（每模块 1 像素，含 4 模块静区）
   function qrCanvas(text) {
@@ -184,6 +185,9 @@ RECV_PROBE = r"""
     var finished = links >= __EXPECT__;
     if (finished || Date.now() - t0 > WAIT) {
       clearInterval(poll);
+      if (finished && AFTER > 0) { setTimeout(postIt, AFTER); } else { postIt(); }
+    }
+    function postIt() {
       fetch('http://127.0.0.1:' + __PORT__ + '/done', {
         method: 'POST', mode: 'no-cors',
         body: JSON.stringify({
@@ -316,6 +320,8 @@ def main() -> None:
                     help="永不播放的屏号（0 起，逗号分隔或 a-b 区间），用来制造中间空洞")
     ap.add_argument("--hold", type=int, default=260,
                     help="每屏停留多少毫秒（越小越接近「鼠标拉着进度条狂滚」）")
+    ap.add_argument("--after", type=int, default=0,
+                    help="收到全部帧后再等这么多毫秒才取样，用来验证收完之后界面还在动")
     ap.add_argument("--corrupt", type=int, default=-2,
                     help="把第几屏的 G 通道弄成「内容错但格式对」的坏帧；-1 关闭")
     args = ap.parse_args()
@@ -390,6 +396,7 @@ def main() -> None:
                   .replace("__BAD__", str(args.corrupt))
                   .replace("__BADCS__", "[1]" if args.ch == 3 else "[0,1,2]")
                   .replace("__HOLD__", str(args.hold))
+                  .replace("__AFTER__", str(args.after))
                   .replace("__SKIP__", _skipjson(args.skip))
                   .replace("__ONLYA__", "true" if args.single else "false")
                   .replace("__SW__", str(args.screen_w))
