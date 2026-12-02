@@ -4,21 +4,69 @@
 <meta charset="utf-8">
 <title>接收端</title>
 <style>
-  body { margin: 0; padding: 12px; background: #f7f8fa; color: #111; max-width: 900px;
+  html, body { height: 100%; }
+  body { margin: 0; background: #f7f8fa; color: #111; overflow: hidden;
          font: 13px/1.6 system-ui, "Microsoft YaHei", sans-serif; }
-  #bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #app { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+
+  #bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+         padding: 10px 14px; background: #fff; border-bottom: 1px solid #e6eaf2; }
   button { padding: 6px 12px; border: 0; border-radius: 6px; background: #2563eb; color: #fff;
            font: inherit; font-weight: 600; cursor: pointer; }
   button:disabled { background: #c3ccdb; cursor: default; }
   button.plain { background: #eef1f6; color: #1f2937; font-weight: 500; }
-  #preview { display: block; margin-top: 10px; background: #000; border-radius: 8px; max-width: 100%; }
-  #barrow { display: flex; align-items: center; gap: 10px; margin-top: 14px; max-width: 640px; }
-  #gapbar { flex: 1; height: 18px; display: block; }
-  #pct { color: #555; font-variant-numeric: tabular-nums; white-space: nowrap;
-         font: 12px/1 ui-monospace, Consolas, monospace; }
-  #stat { margin-top: 8px; color: #444; font: 12px/1.6 ui-monospace, Consolas, monospace;
-          white-space: pre-wrap; }
-  #speed { display: none; margin-top: 12px; }
+  #roiInfo { color: #6b7280; font: 12px/1 ui-monospace, Consolas, monospace; }
+
+  /* 主体：左预览铺满，右数据栏固定宽度 */
+  #main { flex: 1 1 auto; display: flex; gap: 12px; padding: 12px; min-height: 0; }
+  #stage { flex: 1 1 auto; min-width: 0; min-height: 0; background: #0b1220;
+           border-radius: 10px; overflow: hidden; }
+  #preview { display: block; width: 100%; height: 100%; }
+
+  #side { flex: 0 0 340px; display: flex; flex-direction: column; gap: 10px;
+          min-height: 0; overflow-y: auto; }
+
+  #dash { display: flex; flex-direction: column; gap: 10px; }
+  #dash .card { background: #fff; border: 1px solid #e6eaf2; border-radius: 10px;
+                padding: 10px 12px; display: flex; align-items: center; gap: 12px; }
+  #dash .card.wide { flex-direction: column; align-items: stretch; gap: 6px; }
+  #dash .card.col { flex-direction: column; align-items: stretch; gap: 5px; }
+  #ring { display: block; }
+  .num { display: flex; flex-direction: column; }
+  .num b { font: 700 22px/1.15 system-ui, "Microsoft YaHei", sans-serif;
+           font-variant-numeric: tabular-nums; }
+  .num span { color: #6b7280; font: 11px/1.6 ui-monospace, Consolas, monospace; }
+  .row { display: flex; align-items: baseline; gap: 8px; }
+  .row b { font: 700 20px/1.15 system-ui, "Microsoft YaHei", sans-serif;
+           font-variant-numeric: tabular-nums; }
+  .row span { color: #6b7280; font: 11px/1.4 ui-monospace, Consolas, monospace; }
+  #spark { display: block; width: 100%; height: 42px; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; color: #6b7280;
+        font: 11px/1.5 ui-monospace, Consolas, monospace; }
+  .kv b { color: #111; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .meter { height: 4px; background: #eef1f6; border-radius: 2px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: #2563eb; }
+
+  /* 底部：全宽缺口条 */
+  #foot { flex: 0 0 auto; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  #barrow { display: flex; align-items: center; gap: 10px; }
+  #gapbar { flex: 1 1 auto; min-width: 0; height: 22px; display: block; }
+  #cur { color: #ea580c; font: 600 12px/1 ui-monospace, Consolas, monospace;
+         font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #pct { color: #555; font: 12px/1 ui-monospace, Consolas, monospace;
+         font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #gaps { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font: 11px/1.7 ui-monospace, Consolas, monospace; padding: 0 8px;
+          border-radius: 999px; background: #fff4e5; color: #92400e;
+          border: 1px solid #fbd9a5; }
+  .chip.tail { background: #eef1f6; color: #4b5563; border-color: #dde3ee; }
+  .chip.bad { background: #fee2e2; color: #b91c1c; border-color: #fbcaca; }
+
+  /* 文字版状态只给脚本和测试看，界面上不显示 */
+  #stat { position: absolute; width: 1px; height: 1px; overflow: hidden;
+          clip-path: inset(50%); white-space: pre-wrap; }
+
+  #speed { display: none; }
   #speed table { border-collapse: collapse; width: 100%;
                  font: 12px/1.5 ui-monospace, Consolas, monospace; }
   #speed th, #speed td { padding: 3px 8px; text-align: right; border-bottom: 1px solid #eceff4; }
@@ -29,11 +77,19 @@
   #speed tr.dim td { color: #9aa3b2; }
   #verdict { font-weight: 600; margin-bottom: 6px; }
   #note { margin-top: 6px; color: #777; font-size: 12px; white-space: pre-wrap; }
-  #done { display: none; margin-top: 12px; padding: 8px 10px; background: #e9f8f0;
-          border-radius: 6px; }
-  #err { display: none; margin-top: 10px; padding: 8px 10px; background: #fdeaea;
-         border-radius: 6px; white-space: pre-wrap; }
+  #done { display: none; padding: 8px 10px; background: #e9f8f0; border-radius: 8px; }
+  #err { display: none; padding: 8px 10px; background: #fdeaea;
+         border-radius: 8px; white-space: pre-wrap; }
   a { color: #2563eb; }
+
+  /* 窄屏：预览在上、数据栏在下 */
+  @media (max-width: 900px) {
+    #main { flex-direction: column; }
+    #stage { min-height: 42vh; }
+    #side { flex: 0 0 auto; overflow: visible; flex-direction: row; flex-wrap: wrap; }
+    #dash { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; }
+    #dash .card { flex: 1 1 44%; }
+  }
 </style>
 </head>
 <body>
@@ -10142,33 +10198,58 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 });
 </script>
 
-<div id="bar">
-  <button id="btnStart">开始采集</button>
-  <button id="btnCam" class="plain">摄像头</button>
-  <button id="btnStop" class="plain" disabled>停止</button>
-  <button id="btnRegion" class="plain">框选区域</button>
-  <button id="btnFull" class="plain" disabled>全屏扫描</button>
-  <span id="roiInfo"></span>
-</div>
-
 <video id="video" playsinline muted style="display:none"></video>
-<canvas id="preview" width="640" height="360"></canvas>
 
+<div id="app">
+  <div id="bar">
+    <button id="btnStart">开始采集</button>
+    <button id="btnCam" class="plain">摄像头</button>
+    <button id="btnStop" class="plain" disabled>停止</button>
+    <button id="btnRegion" class="plain">框选区域</button>
+    <button id="btnFull" class="plain" disabled>全屏扫描</button>
+    <span id="roiInfo"></span>
+  </div>
+
+  <div id="main">
+    <div id="stage"><canvas id="preview" width="640" height="360"></canvas></div>
+    <div id="side">
+      <div id="dash">
+        <div class="card">
+          <canvas id="ring" width="72" height="72"></canvas>
+          <div class="num"><b id="pnum">0%</b><span id="pframes">0 / 0 帧</span></div>
+        </div>
+        <div class="card wide">
+          <div class="row"><b id="spd">0.0 KB/s</b><span id="spd2">0.0 MB/min</span></div>
+          <canvas id="spark" width="240" height="42"></canvas>
+        </div>
+        <div class="card col">
+          <div class="kv"><span>解析</span><b id="scr">0.0 屏/s</b></div>
+          <div class="kv"><span>解码</span><b id="dec">— ms</b></div>
+          <div class="kv"><span>命中</span><b id="hit">0%</b></div>
+          <div class="meter"><i id="hitbar"></i></div>
+        </div>
+      </div>
+      <div id="speed">
+        <div id="verdict"></div>
+        <table><thead><tr><th>档位</th><th>收到/应有</th><th>收全率</th><th></th></tr></thead>
+          <tbody id="speedRows"></tbody></table>
+          <div id="note"></div>
+      </div>
+      <div id="done"></div>
+      <div id="err"></div>
+    </div>
+  </div>
+
+  <div id="foot">
     <div id="barrow">
-      <canvas id="gapbar" height="18"></canvas>
+      <canvas id="gapbar" height="22"></canvas>
+      <span id="cur"></span>
       <span id="pct">0%</span>
     </div>
-<div id="stat"></div>
-
-<div id="speed">
-  <div id="verdict"></div>
-  <table><thead><tr><th>档位</th><th>收到/应有</th><th>收全率</th><th></th></tr></thead>
-    <tbody id="speedRows"></tbody></table>
-  <div id="note"></div>
+    <div id="gaps"></div>
+  </div>
 </div>
-
-<div id="done"></div>
-<div id="err"></div>
+<div id="stat"></div>
 <script>
 var __JSQR__ = (function () {
   var el = document.getElementById('libjsqr');
@@ -10209,6 +10290,8 @@ var __JSQR__ = (function () {
     gen: '', doneGen: {}, doneList: [],
     missAt: 0, missList: [], segs: { holes: 0, holesText: '', tail: '' },
     segGot: -1, segTotal: -1,
+    lastIdx: undefined, flashT: 0, asciiKey: '', ascii: null,
+    spark: [], sparkT: 0,
     colGot: null, colWant: null
   };
 
@@ -10634,53 +10717,250 @@ var __JSQR__ = (function () {
     roiShot = c; roiShotT = Date.now();
   }
 
-  function drawPreview() {
+  // ---------- 预览：动态取景 + 右侧实时 ASCII ----------
+  var animT0 = performance.now(), animLast = 0, animOn = false;
+
+  // 最近收到的帧 → 行号 + 可打印字符。按帧号缓存，同一帧不重复解。
+  function pvAscii(rows, per) {
+    var idx = st.lastIdx;
+    if (idx === undefined || !st.chunks[idx]) { return st.ascii || null; }
+    var key = idx + '|' + rows + 'x' + per;
+    if (st.asciiKey === key) { return st.ascii; }
+    var bytes;
+    try { bytes = b44dec(st.chunks[idx]); } catch (e) { return st.ascii || null; }
+    var bpf = Math.round(st.chunks[idx].length / 3 * 2);      // 每帧字节数
+    var off0 = idx * bpf;
+    var out = [], r, c, s, b;
+    for (r = 0; r < rows; r++) {
+      s = '';
+      for (c = 0; c < per; c++) {
+        b = bytes[r * per + c];
+        if (b === undefined) { break; }
+        s += (b >= 32 && b <= 126) ? String.fromCharCode(b) : '·';
+      }
+      out.push({ off: off0 + r * per, s: s });
+    }
+    st.asciiKey = key; st.ascii = out;
+    return out;
+  }
+
+  function paintPreview(now) {
     if (!video.videoWidth) { return; }
+    var stage = $('stage');
+    var W = Math.max(320, stage.clientWidth || 640);
+    var H = Math.max(220, stage.clientHeight || 360);
+    var dpr = window.devicePixelRatio || 1;
+    var bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+    if (pv.width !== bw || pv.height !== bh) { pv.width = bw; pv.height = bh; }
+    pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pctx.fillStyle = '#0b1220';
+    pctx.fillRect(0, 0, W, H);
+    var t2 = (now - animT0) / 1000;
 
-    if (ROI) {                                  // 已锁定：只显示这一块
-      var pw = 480, ph = Math.round(480 * ROI.h / ROI.w);
-      if (pv.width !== pw || pv.height !== ph) { pv.width = pw; pv.height = ph; }
-      if (!roiShot || Date.now() - roiShotT > 3000) { grabShot(); }
-      pctx.fillStyle = '#0f172a';
-      pctx.fillRect(0, 0, pw, ph);
-      if (roiShot) { pctx.drawImage(roiShot, 0, 0, pw, ph); }
-
-      // 明确的取景标记：四角括号 + 顶部标签，一眼看出「只解这块」
-      var arm = Math.max(18, Math.round(Math.min(pw, ph) * 0.10));
-      var lw = Math.max(3, Math.round(pw / 120));
-      pctx.strokeStyle = '#22c55e';
-      pctx.lineWidth = lw;
-      pctx.beginPath();
-      pctx.moveTo(lw / 2, arm); pctx.lineTo(lw / 2, lw / 2); pctx.lineTo(arm, lw / 2);
-      pctx.moveTo(pw - arm, lw / 2); pctx.lineTo(pw - lw / 2, lw / 2); pctx.lineTo(pw - lw / 2, arm);
-      pctx.moveTo(lw / 2, ph - arm); pctx.lineTo(lw / 2, ph - lw / 2); pctx.lineTo(arm, ph - lw / 2);
-      pctx.moveTo(pw - arm, ph - lw / 2); pctx.lineTo(pw - lw / 2, ph - lw / 2); pctx.lineTo(pw - lw / 2, ph - arm);
-      pctx.stroke();
-
-      var tag = '已锁定 ' + ROI.w + '×' + ROI.h + ' · 只解这一块';
-      pctx.font = '600 ' + Math.max(12, Math.round(pw / 30)) + 'px system-ui, "Microsoft YaHei", sans-serif';
-      var tw = pctx.measureText(tag).width;
-      pctx.fillStyle = 'rgba(22,163,74,.92)';
-      pctx.fillRect(0, ph - 30, Math.min(pw, tw + 20), 30);
-      pctx.fillStyle = '#fff';
-      pctx.fillText(tag, 10, ph - 9);
-      return;                                   // 不再画整幅画面
+    // ---- 未锁定：整幅画面等比铺满 ----
+    if (!ROI) {
+      var vw = video.videoWidth, vh = video.videoHeight;
+      var s0 = Math.min(W / vw, H / vh);
+      var dw0 = vw * s0, dh0 = vh * s0;
+      var dx0 = (W - dw0) / 2, dy0 = (H - dh0) / 2;
+      pctx.drawImage(video, dx0, dy0, dw0, dh0);
+      window.__PVRECT__ = { x: Math.round(dx0 * dpr), y: Math.round(dy0 * dpr), dpr: dpr };
+      if (selA && selB) {
+        pctx.lineWidth = 2;
+        pctx.setLineDash([6, 4]);
+        pctx.strokeStyle = '#e85d04';
+        pctx.strokeRect(dx0 + Math.min(selA.x, selB.x) * s0, dy0 + Math.min(selA.y, selB.y) * s0,
+                        Math.abs(selA.x - selB.x) * s0, Math.abs(selA.y - selB.y) * s0);
+        pctx.setLineDash([]);
+      }
+      var y0 = dy0 + ((now - animT0) % 2600) / 2600 * dh0;
+      pctx.fillStyle = 'rgba(37,99,235,.55)';
+      pctx.fillRect(dx0, y0, dw0, 1.5);
+      return;
     }
 
-    var vw = video.videoWidth, vh = video.videoHeight;
-    var pw2 = 480, ph2 = Math.round(480 * vh / vw);
-    if (pv.width !== pw2 || pv.height !== ph2) { pv.width = pw2; pv.height = ph2; }
-    var k = pw2 / vw;
-    pctx.drawImage(video, 0, 0, pw2, ph2);
-    pctx.lineWidth = 2;
-    pctx.strokeStyle = '#2563eb';
-    if (selA && selB) {
-      pctx.setLineDash([6, 4]);
-      pctx.strokeStyle = '#e85d04';
-      pctx.strokeRect(Math.min(selA.x, selB.x) * k, Math.min(selA.y, selB.y) * k,
-                      Math.abs(selA.x - selB.x) * k, Math.abs(selA.y - selB.y) * k);
-      pctx.setLineDash([]);
+    // ---- 已锁定：左取景 + 右 ASCII ----
+    var gutter = Math.max(150, Math.min(300, Math.round(W * 0.24)));
+    var imgW = W - gutter;
+    var s = Math.min(imgW / ROI.w, H / ROI.h);
+    var dw = ROI.w * s, dh = ROI.h * s;
+    var dx = (imgW - dw) / 2, dy = (H - dh) / 2;
+    if (!roiShot || Date.now() - roiShotT > 3000) { grabShot(); }
+    if (roiShot) { pctx.drawImage(roiShot, dx, dy, dw, dh); }
+    window.__PVRECT__ = { x: Math.round(dx * dpr), y: Math.round(dy * dpr), dpr: dpr };
+
+    // 取景角：随扫描线缓慢伸缩
+    var breathe = 0.5 + 0.5 * Math.sin(t2 * 3.6);
+    var flash = Math.max(0, ((st.flashT || 0) - now) / 170);
+    var base = Math.min(dw, dh);
+    var arm = Math.round(base * (0.09 + 0.03 * breathe)) + Math.round(6 * flash);
+    var lw = 3, x1 = dx, x2 = dx + dw, y1 = dy, y2 = dy + dh;
+    pctx.strokeStyle = flash > 0 ? '#86efac' : '#22c55e';
+    pctx.lineWidth = lw;
+    pctx.beginPath();
+    pctx.moveTo(x1 + lw / 2, y1 + arm); pctx.lineTo(x1 + lw / 2, y1 + lw / 2);
+    pctx.lineTo(x1 + arm, y1 + lw / 2);
+    pctx.moveTo(x2 - arm, y1 + lw / 2); pctx.lineTo(x2 - lw / 2, y1 + lw / 2);
+    pctx.lineTo(x2 - lw / 2, y1 + arm);
+    pctx.moveTo(x1 + lw / 2, y2 - arm); pctx.lineTo(x1 + lw / 2, y2 - lw / 2);
+    pctx.lineTo(x1 + arm, y2 - lw / 2);
+    pctx.moveTo(x2 - arm, y2 - lw / 2); pctx.lineTo(x2 - lw / 2, y2 - lw / 2);
+    pctx.lineTo(x2 - lw / 2, y2 - arm);
+    pctx.stroke();
+
+    // 扫描线：在取景框内自上而下
+    var u = ((now - animT0) % 2400) / 2400;
+    var y = y1 + u * dh;
+    var tail = Math.min(50, y - y1);
+    if (tail > 0) {
+      var g = pctx.createLinearGradient(0, y - tail, 0, y);
+      g.addColorStop(0, 'rgba(34,197,94,0)');
+      g.addColorStop(1, 'rgba(34,197,94,.40)');
+      pctx.fillStyle = g;
+      pctx.fillRect(dx, y - tail, dw, tail);
     }
+    pctx.fillStyle = 'rgba(134,239,172,.85)';
+    pctx.fillRect(dx, y, dw, 1.5);
+
+    // 右侧实时 ASCII
+    pctx.fillStyle = '#070c15';
+    pctx.fillRect(imgW, 0, gutter, H);
+    pctx.fillStyle = 'rgba(34,197,94,.30)';
+    pctx.fillRect(imgW, 0, 1, H);
+
+    // 字号跟着窗口走：小窗 11px，大屏到 16px
+    var fs = Math.max(11, Math.min(16, Math.round(W / 90)));
+    var rowH = Math.round(fs * 1.45);
+    var offW = Math.round(fs * 3.6);
+    var per = Math.max(8, Math.floor((gutter - offW - 16) / (fs * 0.6)));
+    var rows = Math.max(3, Math.min(60, Math.floor((H - rowH - 4) / rowH)));
+    var rows2 = pvAscii(rows, per);
+    if (rows2) {
+      pctx.font = fs + 'px ui-monospace, Consolas, "Courier New", monospace';
+      pctx.textBaseline = 'alphabetic';
+      for (var r2 = 0; r2 < rows2.length; r2++) {
+        var yy = rowH + r2 * rowH;
+        if (yy > H - 4) { break; }
+        pctx.fillStyle = 'rgba(120,140,170,.50)';
+        pctx.fillText(('000000' + rows2[r2].off.toString(16)).slice(-6), imgW + 10, yy);
+        pctx.fillStyle = 'rgba(134,239,172,.92)';
+        pctx.fillText(rows2[r2].s, imgW + 10 + offW, yy);
+      }
+    }
+  }
+
+  // 动画只在采集时跑：20fps；还没锁定时 5fps 就够（省 CPU 给解码）
+  function animLoop(ts) {
+    if (!st.running) { animOn = false; return; }
+    requestAnimationFrame(animLoop);
+    var gap = ROI ? 50 : 200;
+    if (ts - animLast < gap) { return; }
+    animLast = ts;
+    paintPreview(ts);
+  }
+
+  function startAnim() {
+    if (animOn) { return; }
+    animOn = true;
+    animLast = 0;
+    requestAnimationFrame(animLoop);
+  }
+
+  function drawPreview() { paintPreview(performance.now()); }
+
+  // ---------- 状态面板 ----------
+  var ringCv = $('ring'), ringCtx = ringCv.getContext('2d');
+  var sparkCv = $('spark'), sparkCtx = sparkCv.getContext('2d');
+
+  function paintRing(pc) {
+    var w = ringCv.width, h = ringCv.height, cx = w / 2, cy = h / 2;
+    var r = Math.min(w, h) / 2 - 5, lw = 7;
+    ringCtx.clearRect(0, 0, w, h);
+    ringCtx.lineWidth = lw;
+    ringCtx.lineCap = 'round';
+    ringCtx.strokeStyle = '#eef1f6';
+    ringCtx.beginPath();
+    ringCtx.arc(cx, cy, r, 0, Math.PI * 2);
+    ringCtx.stroke();
+    if (pc > 0) {
+      ringCtx.strokeStyle = pc >= 99.95 ? '#16a34a' : '#2563eb';
+      ringCtx.beginPath();
+      ringCtx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, pc / 100));
+      ringCtx.stroke();
+    }
+  }
+
+  // 最近 30 秒的速率走势：面积图，纵轴自适应峰值
+  function paintSpark() {
+    var dpr2 = window.devicePixelRatio || 1;
+    var bw2 = Math.round((sparkCv.clientWidth || 240) * dpr2);
+    var bh2 = Math.round(42 * dpr2);
+    if (sparkCv.width !== bw2 || sparkCv.height !== bh2) {
+      sparkCv.width = bw2; sparkCv.height = bh2;
+    }
+    sparkCtx.setTransform(dpr2, 0, 0, dpr2, 0, 0);
+    var w = bw2 / dpr2, h = bh2 / dpr2, sp = st.spark, i, k;
+    sparkCtx.clearRect(0, 0, w, h);
+    if (sp.length < 2) { return; }
+    var peak = 0;
+    for (i = 0; i < sp.length; i++) { if (sp[i] > peak) { peak = sp[i]; } }
+    if (peak <= 0) { peak = 1; }
+    var n = sp.length, dx = w / Math.max(1, n - 1);
+    sparkCtx.beginPath();
+    sparkCtx.moveTo(0, h);
+    for (i = 0; i < n; i++) {
+      sparkCtx.lineTo(i * dx, h - Math.min(1, sp[i] / peak) * (h - 4) - 1);
+    }
+    sparkCtx.lineTo((n - 1) * dx, h);
+    sparkCtx.closePath();
+    var g = sparkCtx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(37,99,235,.30)');
+    g.addColorStop(1, 'rgba(37,99,235,.02)');
+    sparkCtx.fillStyle = g;
+    sparkCtx.fill();
+    sparkCtx.beginPath();
+    for (i = 0; i < n; i++) {
+      k = i * dx;
+      if (i) { sparkCtx.lineTo(k, h - Math.min(1, sp[i] / peak) * (h - 4) - 1); }
+      else { sparkCtx.moveTo(k, h - Math.min(1, sp[i] / peak) * (h - 4) - 1); }
+    }
+    sparkCtx.strokeStyle = '#2563eb';
+    sparkCtx.lineWidth = 1.5;
+    sparkCtx.stroke();
+  }
+
+  function paintDash(v) {
+    $('pnum').textContent = v.pc.toFixed(1) + '%';
+    $('pframes').textContent = st.got + ' / ' + (st.total || '?') + ' 帧';
+    $('spd').textContent = v.kbs.toFixed(1) + ' KB/s';
+    $('spd2').textContent = (v.kbs * 60 / 1024).toFixed(2) + ' MB/min';
+    $('scr').textContent = v.scrSps.toFixed(1) + ' 屏/s';
+    $('dec').textContent = (v.msAvg || '—') + ' ms';
+    $('hit').textContent = v.hit + '%';
+    $('hitbar').style.width = Math.max(0, Math.min(100, v.hit)) + '%';
+    paintRing(v.pc);
+    // 走势每 400ms 采一个点，约 30 秒窗口
+    var now = Date.now();
+    if (now - (st.sparkT || 0) > 400) {
+      st.sparkT = now;
+      st.spark.push(v.kbs);
+      if (st.spark.length > 75) { st.spark.shift(); }
+      paintSpark();
+    }
+  }
+
+  // 缺块用标签表示：琥珀=空洞（要回退重发）、灰=还没走到、红=坏帧
+  function paintGaps(sg, missCount) {
+    var box = $('gaps'), html = '';
+    if (sg) {
+      for (var i = 0; i < sg.chips.length; i++) {
+        html += '<span class="chip">' + sg.chips[i] + '</span>';
+      }
+      if (sg.more) { html += '<span class="chip">…共 ' + sg.more + ' 段</span>'; }
+      if (sg.tail) { html += '<span class="chip tail">未到 ' + sg.tail + '</span>'; }
+    }
+    if (st.bad) { html += '<span class="chip bad">坏帧 ' + st.bad + '</span>'; }
+    if (box.__html !== html) { box.__html = html; box.innerHTML = html; }
   }
 
   function pvPoint(e) {
@@ -10861,6 +11141,8 @@ var __JSQR__ = (function () {
       st.chunks[idx] = payload;
       st.got++;
       noteFrame(idx);
+      st.lastIdx = idx;
+      st.flashT = Date.now() + 170;
       st.charsGot += payload.length;
       // 速率按最近 3 秒算（和发送端一致）：累计平均会把丢帧后等下一轮的时间摊进去，看着偏低
       st.beat.push({ t: Date.now(), b: payload.length });
@@ -10947,7 +11229,7 @@ var __JSQR__ = (function () {
       + '　模块导出：' + (window.__LIBOUT__ || '无')
       + '　初始化异常：' + (window.__LIBERR__ || '无')
       + '\n  UA：' + navigator.userAgent
-      + '\n本文件应为 ' + '313191         '.replace(/\s+$/, '')
+      + '\n本文件应为 ' + '326388         '.replace(/\s+$/, '')
       + ' 字节；请核对大小（被截断就重新拷一份完整的过来）。');
   }
 
@@ -10972,7 +11254,7 @@ var __JSQR__ = (function () {
 
   function paintBar() {
     var cv = $('gapbar');
-    var w = cv.clientWidth || 600, h = 18;
+    var w = cv.clientWidth || 600, h = cv.clientHeight || 22;
     var dpr = window.devicePixelRatio || 1;
     var pw = Math.round(w * dpr), ph = Math.round(h * dpr);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
@@ -10980,7 +11262,7 @@ var __JSQR__ = (function () {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
-    var ty = 4, th = 6, c, cw = w / BARCOLS;
+    var ty = Math.round(h * 0.30), th = Math.round(h * 0.32), c, cw = w / BARCOLS;
     g.fillStyle = '#e5e8ee';
     g.fillRect(0, ty, w, th);
 
@@ -11002,6 +11284,21 @@ var __JSQR__ = (function () {
         g.fillStyle = '#f59e0b';
         g.fillRect(Math.floor(c * cw), ty + th + 1, Math.ceil(cw) + 0.5, 2);
       }
+    }
+    // 当前收到的屏：游标随帧移动，拿它和发送端进度条对位
+    if (st.lastIdx !== undefined) {
+      var ch = MODE || 1;
+      var screens = Math.max(1, Math.ceil(st.total / ch));
+      var scr = Math.floor(st.lastIdx / ch);
+      var x = (scr + 0.5) / screens * w;
+      var bandW = Math.max(2, w / screens);
+      g.fillStyle = 'rgba(234,88,12,.16)';
+      g.fillRect(x - bandW / 2, ty - 2, bandW, th + 4);
+      g.fillStyle = '#ea580c';
+      g.fillRect(Math.round(x) - 1, 1, 2, h - 2);
+      g.beginPath();
+      g.moveTo(x - 4.5, 0); g.lineTo(x + 4.5, 0); g.lineTo(x, 5.5);
+      g.closePath(); g.fill();
     }
   }
 
@@ -11027,19 +11324,18 @@ var __JSQR__ = (function () {
     for (k = 0; k < out.length; k++) {
       if (out[k][1] > end) { tail = out[k]; } else { holes.push(out[k]); }
     }
-    var limit = 5, h = [], s2;
+    var limit = 4, h = [];
     for (k = 0; k < holes.length && k < limit; k++) { h.push(label(holes[k])); }
     var holesText = h.join('、') + (holes.length > limit ? ' …共 ' + holes.length + ' 段' : '');
-    return { holes: holes.length, holesText: holesText,
+    return { holes: holes.length, holesText: holesText, chips: h,
+             more: holes.length > limit ? holes.length : 0,
              tail: tail ? label(tail) : '' };
   }
 
   function render(dt) {
     var i, pc = st.total ? st.got / st.total * 100 : 0;
     paintBar();
-    $('pct').textContent = st.total
-      ? pc.toFixed(1) + '%  ' + st.got + '/' + st.total + ' 帧'
-      : '0%';
+    $('pct').textContent = st.total ? pc.toFixed(1) + '%' : '0%';
     var now = Date.now();
     var secs = (now - st.t0) / 1000;
     // 滑动窗口：最近 3 秒里新收了多少字节
@@ -11092,6 +11388,16 @@ var __JSQR__ = (function () {
       + (st.bad ? '　·　坏帧 ' + st.bad + '（已丢弃）' : '')
       + (dt ? '　·　' + dt + ' ms/帧' : '')
       + missLine;
+
+    var curTxt = '';
+    if (st.lastIdx !== undefined && st.total) {
+      curTxt = '屏 ' + (Math.floor(st.lastIdx / (MODE || 1)) + 1);
+    }
+    $('cur').textContent = curTxt;
+
+    paintDash({ pc: pc, kbs: kbs, scrSps: scrSps, msAvg: msAvg,
+                hit: st.tries ? Math.round(st.hits / st.tries * 100) : 0 });
+    paintGaps(st.segs, missCount);
   }
 
   function finish() {
@@ -11119,7 +11425,11 @@ var __JSQR__ = (function () {
       st.doneList.push({ name: saveName, size: bytes.length, url: url });
       while (st.doneList.length > 6) { URL.revokeObjectURL(st.doneList.shift().url); }
       renderDone();
-      resetForNext('');           // 采集和锁定区域都留着，继续收下一个
+      // 收齐后不清空：让进度环停在 100%、缺口条全蓝，直到下一个文件出现
+      // （resetForNext 会把这些抹掉，界面上就只剩一个 0% 的空壳）
+      st.finished = true;
+      st.flashT = Date.now() + 500;
+      render();
     } catch (e) {
       err('还原失败：' + e.message);
       st.finished = false;
@@ -11133,6 +11443,8 @@ var __JSQR__ = (function () {
     st.total = 0; st.size = 0; st.crc = 0; st.name = '';
     st.gen = gk || ''; st.finished = false; st.lastText = '';
     st.missList = []; st.missAt = 0; st.segGot = -1; st.segTotal = -1;
+    st.lastIdx = undefined; st.flashT = 0; st.asciiKey = ''; st.ascii = null;
+    st.spark = []; st.sparkT = 0;
     st.segs = { holes: 0, holesText: '', tail: '' };
     barInit();
     st.ms = 0; st.msN = 0; st.hits = 0; st.misses = 0; st.dup = 0;

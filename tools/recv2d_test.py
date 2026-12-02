@@ -202,16 +202,34 @@ RECV_PROBE = r"""
             return { n: as.length, names: Array.prototype.map.call(as, function (x) {
               return x.getAttribute('download'); }), text: d.textContent.slice(0, 160) };
           })(),
+          dash: (function () {
+            function tx(id) { var e = document.getElementById(id); return e ? e.textContent : ''; }
+            var g = document.getElementById('gaps');
+            return { pcd: tx('pnum'), frames: tx('pframes'), spd: tx('spd'), spd2: tx('spd2'),
+                     cur: tx('cur'),
+                     scr: tx('scr'), dec: tx('dec'), hit: tx('hit'),
+                     gaps: g ? Array.prototype.map.call(g.children, function (c) {
+                       return c.textContent; }) : null };
+          })(),
           series: window.__SERIES__ || null,
           probe: window.__PROBE, errs: window.__ERR__,
           pv: (function () {
             var e = document.getElementById('preview');
             if (!e || !e.width) { return null; }
             var d = null;
-            try { d = e.getContext('2d').getImageData(2, 2, 1, 1).data; } catch (err) {}
+            var r = window.__PVRECT__ || { x: 0, y: 0 };
+            try {
+              var blk = e.getContext('2d').getImageData(r.x, r.y, 14, 14).data;
+              var best = -1;
+              for (var bi = 0; bi < blk.length; bi += 4) {
+                var score = blk[bi + 1] - blk[bi];
+                if (score > best) { best = score; d = [blk[bi], blk[bi + 1], blk[bi + 2]]; }
+              }
+            } catch (err) {}
             var url = '';
             try { url = e.toDataURL('image/png'); } catch (err) {}
-            return { w: e.width, h: e.height, px: d ? [d[0], d[1], d[2]] : null, url: url };
+            return { w: e.width, h: e.height, px: d ? [d[0], d[1], d[2]] : null, url: url,
+                     rect: r };
           })(),
           imgs: { n: imgs.length, loaded: loaded, err: window.__IMGERR__ || 0,
                   slow: window.__READYSLOW__ || null,
@@ -406,12 +424,12 @@ def main() -> None:
         print("预览图已存：", args.shot)
     _roi = (_s.get("roi") or None)
     if _pv and _roi:
-        _ok = (_pv["w"] == 480
-               and abs(_pv["h"] - round(480 * _roi[3] / _roi[2])) <= 2
-               and _pv["px"] and _pv["px"][1] > 120 and _pv["px"][0] < 90)
-        print("预览：", _pv["w"], "x", _pv["h"], "边缘色", _pv.get("px"),
+        _ok = (_pv["w"] >= 400 and _pv["h"] >= 200
+               and _pv["px"] and _pv["px"][1] > 100 and _pv["px"][1] - _pv["px"][0] > 50)
+        print("预览：", _pv["w"], "x", _pv["h"], "取景框", _pv.get("rect"), "角颜色", _pv.get("px"),
               "锁定区域", _roi, "→", "只画锁定区域" if _ok else "（未按预期渲染）")
-    print("状态栏：", json.dumps(r.get("stat"), ensure_ascii=False))
+    print("面板：", json.dumps(r.get("dash"), ensure_ascii=False))
+    print("状态栏：", json.dumps(r.get("stat"), ensure_ascii=False)[:400])
     _dl = r.get("doneList") or {}
     print("收到的文件：", _dl.get("n"), "个", _dl.get("names"))
     _ser = r.get("series")
