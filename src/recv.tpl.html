@@ -12,11 +12,14 @@
   button:disabled { background: #c3ccdb; cursor: default; }
   button.plain { background: #eef1f6; color: #1f2937; font-weight: 500; }
   #preview { display: block; margin-top: 10px; background: #000; border-radius: 8px; max-width: 100%; }
-  .meter { height: 4px; margin-top: 10px; background: #e5e8ee; border-radius: 2px; overflow: hidden; }
-  .meter > i { display: block; height: 100%; width: 0; background: #16a34a; }
-  #grid { display: grid; gap: 2px; margin-top: 8px; }
-  #grid i { display: block; height: 8px; border-radius: 1px; background: #e2e7f0; }
-  #grid i.ok { background: #16a34a; }
+  #barrow { display: flex; align-items: center; gap: 10px; margin-top: 14px; max-width: 640px; }
+  #track { flex: 1; height: 14px; position: relative; }
+  #track > i { position: absolute; left: 0; right: 0; top: 5px; height: 4px;
+               background: #e5e8ee; border-radius: 2px; }
+  #prog { position: absolute; left: 0; top: 5px; height: 4px; width: 0;
+          background: #2563eb; border-radius: 2px; transition: width .12s linear; }
+  #pct { color: #555; font-variant-numeric: tabular-nums; white-space: nowrap;
+         font: 12px/1 ui-monospace, Consolas, monospace; }
   #stat { margin-top: 8px; color: #444; font: 12px/1.6 ui-monospace, Consolas, monospace;
           white-space: pre-wrap; }
   #speed { display: none; margin-top: 12px; }
@@ -50,8 +53,10 @@
 <video id="video" playsinline muted style="display:none"></video>
 <canvas id="preview" width="640" height="360"></canvas>
 
-<div class="meter"><i id="prog"></i></div>
-<div id="grid"></div>
+    <div id="barrow">
+      <div id="track"><i></i><b id="prog"></b></div>
+      <span id="pct">0%</span>
+    </div>
 <div id="stat"></div>
 
 <div id="speed">
@@ -88,7 +93,8 @@ var __JSQR__;
     got: 0, tries: 0, hits: 0, misses: 0, dup: 0, bad: 0, badM: 0, badF: 0, badV: 0, charsGot: 0, t0: 0,
     lastText: '', finished: false, lastProc: 0, ms: 0, msN: 0, beat: [], samp: [], scr: [],
     // 一个文件 = (总帧数, 字节数, CRC)；收完的记进 doneGen，避免同一个文件重复生成链接
-    gen: '', doneGen: {}, doneList: []
+    gen: '', doneGen: {}, doneList: [],
+    missAt: 0, missList: []
   };
 
   var CRC_TABLE = (function () {
@@ -734,7 +740,6 @@ var __JSQR__;
       st.gen = gk;
       st.total = total; st.crc = crc; st.size = size;
       st.t0 = st.t0 || Date.now();
-      buildGrid();
     }
     if (st.chunks[idx] === undefined) {
       st.chunks[idx] = payload;
@@ -829,19 +834,12 @@ var __JSQR__;
       + ' 字节；请核对大小（被截断就重新拷一份完整的过来）。');
   }
 
-  function buildGrid() {
-    var g = $('grid');
-    g.innerHTML = '';
-    g.style.gridTemplateColumns = 'repeat(' + Math.min(40, st.total) + ', 1fr)';
-    for (var i = 0; i < st.total; i++) { g.appendChild(document.createElement('i')); }
-  }
-
   function render(dt) {
-    var nodes = $('grid').children, i;
-    for (i = 0; i < nodes.length; i++) {
-      nodes[i].className = st.chunks[i] === undefined ? '' : 'ok';
-    }
-    $('prog').style.width = st.total ? (st.got / st.total * 100).toFixed(1) + '%' : '0%';
+    var i, pc = st.total ? st.got / st.total * 100 : 0;
+    $('prog').style.width = pc.toFixed(1) + '%';
+    $('pct').textContent = st.total
+      ? pc.toFixed(1) + '%  ' + st.got + '/' + st.total + ' 帧'
+      : '0%';
     var now = Date.now();
     var secs = (now - st.t0) / 1000;
     // 滑动窗口：最近 3 秒里新收了多少字节
@@ -851,12 +849,22 @@ var __JSQR__;
     var win = Math.min(3, Math.max(0.3, secs));
     var kbs = winChars * 2 / 3 / 1024 / win;                 // 当前速率
     var avg = secs > 1 ? (st.charsGot * 2 / 3 / 1024 / secs) : 0;   // 全程平均
-    var miss = [];
-    for (i = 0; i < st.total; i++) { if (st.chunks[i] === undefined) { miss.push(i); } }
+    // 缺帧清单：大文件有几万帧，全量扫描太贵，限制成每秒一次、最多列 12 个。
+    // 数量用 total-got 算，采样只用来列前几个帧号。
+    // 列表缓存起来：每秒只扫一次，但每次刷新都要有内容可显示
+    var miss = st.missList || [], missCount = st.total ? st.total - st.got : 0;
+    if (now - (st.missAt || 0) > 1000) {
+      st.missAt = now;
+      miss = [];
+      for (i = 0; i < st.total && miss.length < 12; i++) {
+        if (st.chunks[i] === undefined) { miss.push(i); }
+      }
+      st.missList = miss;
+    }
     var missLine = '';
     if (st.total && st.got < st.total) {
       var head = miss.slice(0, 8).join(',') + (miss.length > 8 ? ' …' : '');
-      missLine = '\n还缺 ' + miss.length + ' 帧（' + head + '），发送端下一轮会补';
+      missLine = '\n还缺 ' + missCount + ' 帧（' + head + '），发送端下一轮会补';
     }
     var sps = st.samp.length > 1
       ? (st.samp.length - 1) / ((st.samp[st.samp.length - 1] - st.samp[0]) / 1000) : 0;
@@ -897,7 +905,7 @@ var __JSQR__;
         st.finished = false;
         st.chunks = {};
         st.got = 0; st.charsGot = 0; st.beat = []; st.scr = [];
-        buildGrid(); render();
+        render();
         return;
       }
       var blob = new Blob([bytes], { type: 'application/octet-stream' });
@@ -920,11 +928,12 @@ var __JSQR__;
     st.beat = []; st.samp = []; st.scr = [];
     st.total = 0; st.size = 0; st.crc = 0; st.name = '';
     st.gen = gk || ''; st.finished = false; st.lastText = '';
+    st.missList = []; st.missAt = 0;
     st.ms = 0; st.msN = 0; st.hits = 0; st.misses = 0; st.dup = 0;
     st.bad = 0; st.badM = 0; st.badF = 0; st.badV = 0;
     st.tries = 0; st.t0 = Date.now();
     doneHash = 0; sentHash = 0;
-    buildGrid(); render();
+    render();
   }
 
   function renderDone() {

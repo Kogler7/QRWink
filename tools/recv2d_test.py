@@ -352,7 +352,7 @@ def main() -> None:
                   .replace("__SW__", str(args.screen_w))
                   .replace("__SH__", str(args.screen_h))
                   .replace("__EXPECT__", str(args.expect))
-                  .replace("__WAIT__", str(max(3000, min(args.timeout * 1000 - 5000, 45000)))))
+                  .replace("__WAIT__", str(max(3000, min(args.timeout * 1000 - 5000, 240000)))))
         if args.noroI:
             recv_html = recv_html.replace(
                 "<body>", "<body>\n<script>window.__NOROI__ = 1;</script>", 1)

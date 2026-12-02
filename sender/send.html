@@ -2514,7 +2514,18 @@ var __QRCODE__ = (function () {
   }
 
   // 每帧定长：短的那帧用 '0' 补齐，接收端按 size 截断
-  function payloadOf(i) { return padTo(st.b44.substr(i * st.chunk, st.chunk)); }
+  // 按帧从字节数组切片再编码：不再需要把整份文件编成一个巨大的字符串
+  function payloadOf(i) {
+    var from = i * st.bc, to = Math.min(from + st.bc, st.bytes.length);
+    if (from >= to) { return padTo(''); }
+    var s = st.bytes.subarray(from, to);
+    if (s.length % 2) {                    // 只有最后一帧可能落单，补零由 size 截断
+      var e = new Uint8Array(s.length + 1);
+      e.set(s);
+      s = e;
+    }
+    return padTo(b44enc(s));
+  }
 
   // 帧序号 0 是文件名，1..total 是数据帧
   function totalFrames() { return st.total + 1; }
@@ -2672,14 +2683,32 @@ var __QRCODE__ = (function () {
     }
   }
 
-  // 载入文件后把整份文件排进编码队列：Worker 在后台编，播放随时取
+  // 只预取播放位置往后的若干帧：大文件有几万帧，全排进队列会吃掉几百 MB
+  var LOOKAHEAD = 16;
+
+  function requestWindow(from, n) {
+    if (!POOL.ok || !st.total) { return; }
+    n = n || LOOKAHEAD;
+    for (var k = 0; k < n; k++) {
+      var f = from + k;
+      if (f > st.total) { break; }
+      request(frameText(f));
+    }
+  }
+
+  // 小文件仍然整份预编，这样随便跳屏都不卡
   function requestAll() {
     st.encTotal = 0; st.encDone = 0;
     if (!POOL.ok || !st.total) { return; }
-    for (var f = 0; f <= st.total; f++) {
-      var txt = frameText(f);
-      if (!st.cache[txt]) { st.encTotal++; }
-      request(txt);
+    if (st.total <= 400) {
+      for (var f = 0; f <= st.total; f++) {
+        var txt = frameText(f);
+        if (!st.cache[txt]) { st.encTotal++; }
+        request(txt);
+      }
+    } else {
+      st.encTotal = Math.min(LOOKAHEAD, st.total);
+      requestWindow(1, LOOKAHEAD);
     }
   }
 
@@ -2769,6 +2798,7 @@ var __QRCODE__ = (function () {
     var p = st.idx;
     try { drawScreen(p); } catch (e) { warn(String(e.message || e)); pause(); return; }
     st.idx = (st.idx + 1) % screens();
+    if (st.total > 400) { requestWindow(st.idx, LOOKAHEAD); }
     markSwitch();
     updateBar(p);
   }
@@ -2781,6 +2811,7 @@ var __QRCODE__ = (function () {
     // st.idx 的语义是「下一屏」，所以这里存 p+1，current() 才对得上
     st.idx = (p + 1) % n;
     try { drawScreen(p); } catch (e) { warn(String(e.message || e)); }
+    if (st.total > 400) { requestWindow(st.idx, LOOKAHEAD); }
     markSwitch();
     showBar();
     updateBar(p);
@@ -2926,9 +2957,36 @@ var __QRCODE__ = (function () {
       b.set(bytes);
       return b;
     })() : bytes;
-    st.b44 = b44enc(even);
-    st.total = Math.max(1, Math.ceil(st.b44.length / st.chunk));
+    st.bytes = even;
+    st.bc = st.chunk / 3 * 2;          // 每帧字节数（base44 三字符 = 两字节）
+    st.total = Math.max(1, Math.ceil(st.bytes.length / st.bc));
     beat.length = 0;
+
+    // 帧号只有 4 位十六进制：65535 帧是硬上限。超了就往更密的档位升，再超就明确拒绝。
+    if (st.total > 0xFFFF) {
+      var up = [1398, 2799, 4197], k2;
+      for (k2 = 0; k2 < up.length; k2++) {
+        if (up[k2] <= st.chunk) { continue; }
+        var t2 = Math.ceil(st.bytes.length / (up[k2] / 3 * 2));
+        if (t2 <= 0xFFFF) {
+          st.chunk = up[k2];
+          st.bc = st.chunk / 3 * 2;
+          st.total = t2;
+          $('density').value = String(st.chunk);
+          warn('文件较大，密度自动升到 ' + st.chunk + ' 字符/帧（否则超出 65535 帧上限）。');
+          break;
+        }
+      }
+    }
+    if (st.total > 0xFFFF) {
+      var maxB = Math.floor(0xFFFF * (4197 / 3 * 2) / 1048576);
+      warn('文件太大：' + (bytes.length / 1048576).toFixed(1) + ' MB，超过这一版的上限（约 '
+        + maxB + ' MB）。\n请先压缩，或分卷后再传。');
+      st.total = 0; st.bytes = null;
+      $('btnPlay').disabled = true;
+      try { blank(); } catch (e3) { /* 画布还没建好就算了 */ }
+      return 0;
+    }
 
     // 先按 ver=00 探一次拿到版本；换掉版本号后长度不变，尺寸也就不变
     st.ver = 0;
@@ -2940,7 +2998,8 @@ var __QRCODE__ = (function () {
         if (why.indexOf('code length overflow') < 0) { warn('编码失败：' + why); break; }
         shrunk = true;
         st.chunk = Math.max(300, Math.floor(st.chunk * 0.85 / 3) * 3);
-        st.total = Math.max(1, Math.ceil(st.b44.length / st.chunk));
+        st.bc = st.chunk / 3 * 2;
+        st.total = Math.max(1, Math.ceil(st.bytes.length / st.bc));
         st.cache = {}; st.cacheCount = 0;
       }
     }
@@ -2984,7 +3043,7 @@ var __QRCODE__ = (function () {
   }
 
   // 启动自检：库没加载成功时，把能判断的都摆出来（隔离机上不好开控制台）
-  var EXPECT_SIZE = '094040         '.replace(/\s+$/, '');
+  var EXPECT_SIZE = '096339         '.replace(/\s+$/, '');
   if (typeof __QRCODE__ !== 'function') {
     warn('编码库没有加载成功，页面没法工作。\n'
       + '  __QRCODE__ 类型：' + (typeof __QRCODE__)

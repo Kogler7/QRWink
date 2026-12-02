@@ -125,6 +125,9 @@ WNT | pass2 | stage1 | total3 | seq3 | fps2 | 数字填充               测速�
 
 解码在 Web Worker 池中并行进行，界面不会卡顿。
 
+单个文件上限约 **174 MB**（帧号是 4 位十六进制，最多 65535 帧）。低密度档装不下时，
+发送端会自动升一档密度；100 MB 在 45 KB/s 下约需 40 分钟。
+
 ## 构建与测试
 
 修改 `src/*.tpl.html` 后重新生成两个单文件：
@@ -147,6 +150,7 @@ python tools/build_2d.py
 | `python tools/ui_seek_check.py` | 交互：暂停、滚轮换屏、进度条拖拽 |
 | `python tools/layout_check.py` | 多种窗口尺寸下二维码是否被遮挡 |
 | `python tools/send_rate_check.py --size 185000` | 发送端实测帧率与编码耗时 |
+| `python tools/large_file_check.py --mb 100` | 大文件：载入耗时、帧数上限、高位帧载荷逐字节比对 |
 
 更多参数见各脚本的 `--help`。
 
