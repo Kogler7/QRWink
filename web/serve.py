@@ -33,19 +33,19 @@ ROOT = Path(__file__).resolve().parent
 LANDING = """<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <title>Wink</title>
 <style>
-  body {{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
          background:#0b1220; color:#e8eef7;
-         font:15px/1.7 system-ui, "Microsoft YaHei", sans-serif; }}
-  main {{ width:min(760px, 92vw); }}
-  h1 {{ font-size:20px; font-weight:600; margin:0 0 4px; letter-spacing:.02em; }}
-  p {{ color:#8fa3bd; margin:0 0 22px; font-size:13px; }}
-  .cards {{ display:flex; gap:14px; flex-wrap:wrap; }}
-  a.card {{ flex:1 1 300px; display:block; padding:18px 20px; border-radius:14px;
-            background:#121b2b; border:1px solid #22314a; color:inherit; text-decoration:none; }}
-  a.card:hover {{ border-color:#3b82f6; background:#152136; }}
-  a.card b {{ display:block; font-size:17px; margin-bottom:6px; }}
-  a.card span {{ color:#8fa3bd; font-size:12.5px; }}
-  code {{ background:#1b2740; padding:1px 6px; border-radius:5px; font-size:12px; }}
+         font:15px/1.7 system-ui, "Microsoft YaHei", sans-serif; }
+  main { width:min(760px, 92vw); }
+  h1 { font-size:20px; font-weight:600; margin:0 0 4px; letter-spacing:.02em; }
+  p { color:#8fa3bd; margin:0 0 22px; font-size:13px; }
+  .cards { display:flex; gap:14px; flex-wrap:wrap; }
+  a.card { flex:1 1 300px; display:block; padding:18px 20px; border-radius:14px;
+            background:#121b2b; border:1px solid #22314a; color:inherit; text-decoration:none; }
+  a.card:hover { border-color:#3b82f6; background:#152136; }
+  a.card b { display:block; font-size:17px; margin-bottom:6px; }
+  a.card span { color:#8fa3bd; font-size:12.5px; }
+  code { background:#1b2740; padding:1px 6px; border-radius:5px; font-size:12px; }
 </style></head><body><main>
   <h1>Wink</h1>
   <p>把一个文件变成二维码流过屏幕，另一台机器用摄像头收回来。两台机器各开一个页面。</p>
