@@ -7,23 +7,35 @@
   html, body { height: 100%; }
   body { margin: 0; background: #f7f8fa; color: #111; overflow: hidden;
          font: 13px/1.6 system-ui, "Microsoft YaHei", sans-serif; }
-  #app { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 
-  #bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-         padding: 10px 14px; background: #fff; border-bottom: 1px solid #e6eaf2; }
+
+  #bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+         padding: 8px 12px; background: #fff; border: 1px solid #e6eaf2; border-radius: 10px; }
   button { padding: 6px 12px; border: 0; border-radius: 6px; background: #2563eb; color: #fff;
            font: inherit; font-weight: 600; cursor: pointer; }
   button:disabled { background: #c3ccdb; cursor: default; }
   button.plain { background: #eef1f6; color: #1f2937; font-weight: 500; }
   #roiInfo { color: #6b7280; font: 12px/1 ui-monospace, Consolas, monospace; }
 
-  /* 主体：左预览铺满，右数据栏固定宽度 */
-  #main { flex: 1 1 auto; display: flex; gap: 12px; padding: 12px; min-height: 0; }
-  #stage { flex: 1 1 auto; min-width: 0; min-height: 0; background: #0b1220;
+  /* 分区域：宽屏预览在左、数据在右；竖长窗口预览在上、缺口条紧接其后、数据卡沉底 */
+  #app { box-sizing: border-box; height: 100%; display: grid; gap: 12px; padding: 12px;
+         grid-template-columns: minmax(0, 1fr) 336px;
+         grid-template-rows: auto minmax(0, 1fr) auto;
+         grid-template-areas: "bar bar" "stage side" "foot foot"; }
+  #bar { grid-area: bar; }
+  #stage { grid-area: stage; }
+  #side { grid-area: side; }
+  #foot { grid-area: foot; }
+
+  #stage { min-width: 0; min-height: 0; position: relative; background: #0b1220;
            border-radius: 10px; overflow: hidden; }
   #preview { display: block; width: 100%; height: 100%; }
+  #hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+          color: #64748b; font-size: 13px; text-align: center; padding: 0 24px;
+          pointer-events: none; }
+  #hint.hide { display: none; }
 
-  #side { flex: 0 0 340px; display: flex; flex-direction: column; gap: 10px;
+  #side { display: flex; flex-direction: column; gap: 10px;
           min-height: 0; overflow-y: auto; }
 
   #dash { display: flex; flex-direction: column; gap: 10px; }
@@ -48,7 +60,7 @@
   .meter i { display: block; height: 100%; width: 0; background: #2563eb; }
 
   /* 底部：全宽缺口条 */
-  #foot { flex: 0 0 auto; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  #foot { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   #barrow { display: flex; align-items: center; gap: 10px; }
   #gapbar { flex: 1 1 auto; min-width: 0; height: 22px; display: block; }
   #cur { color: #ea580c; font: 600 12px/1 ui-monospace, Consolas, monospace;
@@ -82,13 +94,38 @@
          border-radius: 8px; white-space: pre-wrap; }
   a { color: #2563eb; }
 
-  /* 窄屏：预览在上、数据栏在下 */
-  @media (max-width: 900px) {
-    #main { flex-direction: column; }
-    #stage { min-height: 42vh; }
-    #side { flex: 0 0 auto; overflow: visible; flex-direction: row; flex-wrap: wrap; }
-    #dash { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; }
-    #dash .card { flex: 1 1 44%; }
+  /* 竖长窗口（左右分半的常用布局）：预览尽量大，缺口条紧跟其后，数据卡压成一行 */
+  @media (max-width: 1100px) {
+    #app { grid-template-columns: minmax(0, 1fr);
+           grid-template-rows: auto minmax(0, 1fr) auto auto;
+           grid-template-areas: "bar" "stage" "foot" "side"; }
+    #side { flex-direction: row; flex-wrap: wrap; overflow: visible; }
+    /* 三块卡等分一行：用 grid 保证不会因为内容撑宽而换行把预览挤小 */
+    #dash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px; width: 100%; }
+    #dash .card { min-width: 0; padding: 8px 10px; gap: 8px; overflow: hidden; }
+    #dash .card.wide, #dash .card.col { padding: 8px 10px; }
+    #ring { width: 52px; height: 52px; }
+    .num b { font-size: 18px; }
+    .row b { font-size: 16px; }
+    #spark { height: 26px; }
+    #done, #err { flex: 1 1 100%; padding: 6px 10px; font-size: 12px; }
+    #speed { flex: 1 1 100%; }
+  }
+  /* 更窄的窗口（1366 屏分半）：收紧外边距，去掉走势图，数值小一号 */
+  @media (max-width: 760px) {
+    #app { padding: 8px; gap: 8px; }
+    #bar { padding: 6px 8px; gap: 6px; }
+    #bar button { padding: 5px 9px; font-size: 12px; }
+    #ring { width: 44px; height: 44px; }
+    #spark { display: none; }
+    #dash .card { padding: 6px 8px; gap: 6px; }
+    .num b { font-size: 15px; }
+    .num span { font-size: 10px; }
+    .row b { font-size: 14px; }
+    .row span { font-size: 10px; }
+    .kv { font-size: 10px; }
+    #cur, #pct { font-size: 11px; }
   }
 </style>
 </head>
@@ -10210,34 +10247,33 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     <span id="roiInfo"></span>
   </div>
 
-  <div id="main">
-    <div id="stage"><canvas id="preview" width="640" height="360"></canvas></div>
-    <div id="side">
-      <div id="dash">
-        <div class="card">
-          <canvas id="ring" width="72" height="72"></canvas>
-          <div class="num"><b id="pnum">0%</b><span id="pframes">0 / 0 帧</span></div>
-        </div>
-        <div class="card wide">
-          <div class="row"><b id="spd">0.0 KB/s</b><span id="spd2">0.0 MB/min</span></div>
-          <canvas id="spark" width="240" height="42"></canvas>
-        </div>
-        <div class="card col">
-          <div class="kv"><span>解析</span><b id="scr">0.0 屏/s</b></div>
-          <div class="kv"><span>解码</span><b id="dec">— ms</b></div>
-          <div class="kv"><span>命中</span><b id="hit">0%</b></div>
-          <div class="meter"><i id="hitbar"></i></div>
-        </div>
+  <div id="stage"><canvas id="preview" width="640" height="360"></canvas>
+    <div id="hint">点「开始采集」，选择发送端窗口</div></div>
+  <div id="side">
+    <div id="dash">
+      <div class="card">
+        <canvas id="ring" width="72" height="72"></canvas>
+        <div class="num"><b id="pnum">0%</b><span id="pframes">0 / 0 帧</span></div>
       </div>
-      <div id="speed">
-        <div id="verdict"></div>
-        <table><thead><tr><th>档位</th><th>收到/应有</th><th>收全率</th><th></th></tr></thead>
-          <tbody id="speedRows"></tbody></table>
-          <div id="note"></div>
+      <div class="card wide">
+        <div class="row"><b id="spd">0.0 KB/s</b><span id="spd2">0.0 MB/min</span></div>
+        <canvas id="spark" width="240" height="42"></canvas>
       </div>
-      <div id="done"></div>
-      <div id="err"></div>
+      <div class="card col">
+        <div class="kv"><span>解析</span><b id="scr">0.0 屏/s</b></div>
+        <div class="kv"><span>解码</span><b id="dec">— ms</b></div>
+        <div class="kv"><span>命中</span><b id="hit">0%</b></div>
+        <div class="meter"><i id="hitbar"></i></div>
+      </div>
     </div>
+    <div id="speed">
+      <div id="verdict"></div>
+      <table><thead><tr><th>档位</th><th>收到/应有</th><th>收全率</th><th></th></tr></thead>
+        <tbody id="speedRows"></tbody></table>
+        <div id="note"></div>
+    </div>
+    <div id="done"></div>
+    <div id="err"></div>
   </div>
 
   <div id="foot">
@@ -10383,11 +10419,14 @@ var __JSQR__ = (function () {
     $('btnStart').disabled = true; $('btnCam').disabled = true;
 
     err('');
+    $('hint').classList.add('hide');
+    startAnim();
     requestAnimationFrame(loop);
   }
 
   function stop() {
     st.running = false;
+    $('hint').classList.remove('hide');
     st.doneGen = {}; st.doneList = []; renderDone();
     selA = selB = null; selecting = false;
     $('btnRegion').classList.remove('on');
@@ -10717,8 +10756,14 @@ var __JSQR__ = (function () {
     roiShot = c; roiShotT = Date.now();
   }
 
-  // ---------- 预览：动态取景 + 右侧实时 ASCII ----------
+  // ---------- 预览：静态层（1Hz）+ 动效层（20Hz） ----------
+  var PV_CONTENT_MS = 1000;      // 画面与 ASCII 的刷新周期，和解码速度无关
   var animT0 = performance.now(), animLast = 0, animOn = false;
+  var pstat = document.createElement('canvas');     // 静态层：取景画面 + ASCII
+  var sctx = pstat.getContext('2d');
+  var contentT = 0, contentW = 0, contentH = 0;
+
+  function pvInvalidate() { contentT = 0; }
 
   // 最近收到的帧 → 行号 + 可打印字符。按帧号缓存，同一帧不重复解。
   function pvAscii(rows, per) {
@@ -10744,18 +10789,13 @@ var __JSQR__ = (function () {
     return out;
   }
 
-  function paintPreview(now) {
-    if (!video.videoWidth) { return; }
-    var stage = $('stage');
-    var W = Math.max(320, stage.clientWidth || 640);
-    var H = Math.max(220, stage.clientHeight || 360);
-    var dpr = window.devicePixelRatio || 1;
+  // 静态层：只在内容变化或到周期时重画
+  function paintContent(W, H, dpr) {
     var bw = Math.round(W * dpr), bh = Math.round(H * dpr);
-    if (pv.width !== bw || pv.height !== bh) { pv.width = bw; pv.height = bh; }
-    pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    pctx.fillStyle = '#0b1220';
-    pctx.fillRect(0, 0, W, H);
-    var t2 = (now - animT0) / 1000;
+    if (pstat.width !== bw || pstat.height !== bh) { pstat.width = bw; pstat.height = bh; }
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sctx.fillStyle = '#0b1220';
+    sctx.fillRect(0, 0, W, H);
 
     // ---- 未锁定：整幅画面等比铺满 ----
     if (!ROI) {
@@ -10763,38 +10803,102 @@ var __JSQR__ = (function () {
       var s0 = Math.min(W / vw, H / vh);
       var dw0 = vw * s0, dh0 = vh * s0;
       var dx0 = (W - dw0) / 2, dy0 = (H - dh0) / 2;
-      pctx.drawImage(video, dx0, dy0, dw0, dh0);
-      window.__PVRECT__ = { x: Math.round(dx0 * dpr), y: Math.round(dy0 * dpr), dpr: dpr };
-      if (selA && selB) {
-        pctx.lineWidth = 2;
-        pctx.setLineDash([6, 4]);
-        pctx.strokeStyle = '#e85d04';
-        pctx.strokeRect(dx0 + Math.min(selA.x, selB.x) * s0, dy0 + Math.min(selA.y, selB.y) * s0,
-                        Math.abs(selA.x - selB.x) * s0, Math.abs(selA.y - selB.y) * s0);
-        pctx.setLineDash([]);
-      }
-      var y0 = dy0 + ((now - animT0) % 2600) / 2600 * dh0;
-      pctx.fillStyle = 'rgba(37,99,235,.55)';
-      pctx.fillRect(dx0, y0, dw0, 1.5);
+      sctx.drawImage(video, dx0, dy0, dw0, dh0);
+      st.pvRect = { x: dx0, y: dy0, w: dw0, h: dh0, dpr: dpr, ascii: false };
       return;
     }
 
     // ---- 已锁定：左取景 + 右 ASCII ----
+    // 只有「画了 ASCII 也不会让取景画面变小」时才画：此时画面是受高度限制的，右边是白送的面积
     var gutter = Math.max(150, Math.min(300, Math.round(W * 0.24)));
+    var showAscii = (W - gutter) >= H && W >= 460;
+    if (!showAscii) { gutter = 0; }
     var imgW = W - gutter;
     var s = Math.min(imgW / ROI.w, H / ROI.h);
     var dw = ROI.w * s, dh = ROI.h * s;
     var dx = (imgW - dw) / 2, dy = (H - dh) / 2;
     if (!roiShot || Date.now() - roiShotT > 3000) { grabShot(); }
-    if (roiShot) { pctx.drawImage(roiShot, dx, dy, dw, dh); }
-    window.__PVRECT__ = { x: Math.round(dx * dpr), y: Math.round(dy * dpr), dpr: dpr };
+    if (roiShot) { sctx.drawImage(roiShot, dx, dy, dw, dh); }
+    st.pvRect = { x: dx, y: dy, w: dw, h: dh, dpr: dpr, ascii: showAscii };
+    if (!showAscii) { return; }
+
+    sctx.fillStyle = '#070c15';
+    sctx.fillRect(imgW, 0, gutter, H);
+    sctx.fillStyle = 'rgba(34,197,94,.30)';
+    sctx.fillRect(imgW, 0, 1, H);
+
+    var fs = Math.max(11, Math.min(16, Math.round(W / 90)));
+    var rowH = Math.round(fs * 1.45);
+    var offW = Math.round(fs * 3.6);
+    var per = Math.max(8, Math.floor((gutter - offW - 16) / (fs * 0.6)));
+    var rows = Math.max(3, Math.min(60, Math.floor((H - rowH - 4) / rowH)));
+    var rows2 = pvAscii(rows, per);
+    if (rows2) {
+      sctx.font = fs + 'px ui-monospace, Consolas, "Courier New", monospace';
+      sctx.textBaseline = 'alphabetic';
+      for (var r2 = 0; r2 < rows2.length; r2++) {
+        var yy = rowH + r2 * rowH;
+        if (yy > H - 4) { break; }
+        sctx.fillStyle = 'rgba(120,140,170,.50)';
+        sctx.fillText(('000000' + rows2[r2].off.toString(16)).slice(-6), imgW + 10, yy);
+        sctx.fillStyle = 'rgba(134,239,172,.92)';
+        sctx.fillText(rows2[r2].s, imgW + 10 + offW, yy);
+      }
+    }
+  }
+
+  // 动效层：贴静态层 + 括号 + 扫描线
+  function paintPreview(now) {
+    if (!video.videoWidth) { return; }
+    var stage = $('stage');
+    var W = Math.max(240, stage.clientWidth || 640);
+    var H = Math.max(180, stage.clientHeight || 360);
+    var dpr = window.devicePixelRatio || 1;
+    var bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+    if (pv.width !== bw || pv.height !== bh) { pv.width = bw; pv.height = bh; }
+
+    // 静态层 1 秒一次；解锁状态下 5 次/秒（对窗口用的）
+    var period = ROI ? PV_CONTENT_MS : 200;
+    if (contentW !== W || contentH !== H || now - contentT > period) {
+      paintContent(W, H, dpr);
+      contentW = W; contentH = H; contentT = now;
+    }
+
+    pctx.setTransform(1, 0, 0, 1, 0, 0);
+    pctx.drawImage(pstat, 0, 0);
+    pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    var r = st.pvRect;
+    if (!r) { return; }
+    window.__PVRECT__ = { x: Math.round(r.x * dpr), y: Math.round(r.y * dpr), dpr: dpr };
+    var t2 = (now - animT0) / 1000;
+
+    // ---- 未锁定：整幅画面 + 选区虚线 + 轻扫线 ----
+    if (!ROI || !r) {
+      if (selA && selB) {
+        pctx.lineWidth = 2;
+        pctx.setLineDash([6, 4]);
+        pctx.strokeStyle = '#e85d04';
+        pctx.strokeRect(r.x + Math.min(selA.x, selB.x) * (r.w / video.videoWidth),
+                        r.y + Math.min(selA.y, selB.y) * (r.h / video.videoHeight),
+                        Math.abs(selA.x - selB.x) * (r.w / video.videoWidth),
+                        Math.abs(selA.y - selB.y) * (r.h / video.videoHeight));
+        pctx.setLineDash([]);
+      }
+      var y0 = r.y + ((now - animT0) % 2600) / 2600 * r.h;
+      pctx.fillStyle = 'rgba(37,99,235,.55)';
+      pctx.fillRect(r.x, y0, r.w, 1.5);
+      return;
+    }
+
+    var x1 = r.x, x2 = r.x + r.w, y1 = r.y, y2 = r.y + r.h;
 
     // 取景角：随扫描线缓慢伸缩
     var breathe = 0.5 + 0.5 * Math.sin(t2 * 3.6);
     var flash = Math.max(0, ((st.flashT || 0) - now) / 170);
-    var base = Math.min(dw, dh);
+    var base = Math.min(r.w, r.h);
     var arm = Math.round(base * (0.09 + 0.03 * breathe)) + Math.round(6 * flash);
-    var lw = 3, x1 = dx, x2 = dx + dw, y1 = dy, y2 = dy + dh;
+    var lw = 3;
     pctx.strokeStyle = flash > 0 ? '#86efac' : '#22c55e';
     pctx.lineWidth = lw;
     pctx.beginPath();
@@ -10810,63 +10914,35 @@ var __JSQR__ = (function () {
 
     // 扫描线：在取景框内自上而下
     var u = ((now - animT0) % 2400) / 2400;
-    var y = y1 + u * dh;
+    var y = y1 + u * r.h;
     var tail = Math.min(50, y - y1);
     if (tail > 0) {
       var g = pctx.createLinearGradient(0, y - tail, 0, y);
       g.addColorStop(0, 'rgba(34,197,94,0)');
       g.addColorStop(1, 'rgba(34,197,94,.40)');
       pctx.fillStyle = g;
-      pctx.fillRect(dx, y - tail, dw, tail);
+      pctx.fillRect(x1, y - tail, r.w, tail);
     }
     pctx.fillStyle = 'rgba(134,239,172,.85)';
-    pctx.fillRect(dx, y, dw, 1.5);
-
-    // 右侧实时 ASCII
-    pctx.fillStyle = '#070c15';
-    pctx.fillRect(imgW, 0, gutter, H);
-    pctx.fillStyle = 'rgba(34,197,94,.30)';
-    pctx.fillRect(imgW, 0, 1, H);
-
-    // 字号跟着窗口走：小窗 11px，大屏到 16px
-    var fs = Math.max(11, Math.min(16, Math.round(W / 90)));
-    var rowH = Math.round(fs * 1.45);
-    var offW = Math.round(fs * 3.6);
-    var per = Math.max(8, Math.floor((gutter - offW - 16) / (fs * 0.6)));
-    var rows = Math.max(3, Math.min(60, Math.floor((H - rowH - 4) / rowH)));
-    var rows2 = pvAscii(rows, per);
-    if (rows2) {
-      pctx.font = fs + 'px ui-monospace, Consolas, "Courier New", monospace';
-      pctx.textBaseline = 'alphabetic';
-      for (var r2 = 0; r2 < rows2.length; r2++) {
-        var yy = rowH + r2 * rowH;
-        if (yy > H - 4) { break; }
-        pctx.fillStyle = 'rgba(120,140,170,.50)';
-        pctx.fillText(('000000' + rows2[r2].off.toString(16)).slice(-6), imgW + 10, yy);
-        pctx.fillStyle = 'rgba(134,239,172,.92)';
-        pctx.fillText(rows2[r2].s, imgW + 10 + offW, yy);
-      }
-    }
+    pctx.fillRect(x1, y, r.w, 1.5);
   }
 
-  // 动画只在采集时跑：20fps；还没锁定时 5fps 就够（省 CPU 给解码）
+  // 动效层单独跑：锁定后 20fps（只贴图 + 画几笔），没锁定时更慢
   function animLoop(ts) {
     if (!st.running) { animOn = false; return; }
     requestAnimationFrame(animLoop);
-    var gap = ROI ? 50 : 200;
-    if (ts - animLast < gap) { return; }
+    if (ts - animLast < (ROI ? 50 : 200)) { return; }
     animLast = ts;
     paintPreview(ts);
   }
 
   function startAnim() {
     if (animOn) { return; }
-    animOn = true;
-    animLast = 0;
+    animOn = true; animLast = 0;
     requestAnimationFrame(animLoop);
   }
 
-  function drawPreview() { paintPreview(performance.now()); }
+  function drawPreview() { pvInvalidate(); paintPreview(performance.now()); }
 
   // ---------- 状态面板 ----------
   var ringCv = $('ring'), ringCtx = ringCv.getContext('2d');
@@ -11006,8 +11082,7 @@ var __JSQR__ = (function () {
   // 没锁定时低帧率转播（2 帧/秒）；锁定后只在截图过期时才重画
   setInterval(function () {
     if (!st.running) { return; }
-    if (ROI && roiShot && Date.now() - roiShotT < 3000) { return; }
-    drawPreview();
+    paintPreview(performance.now());          // 内容按 1Hz 自己刷，这里只补动效
   }, 500);
 
   // ---------- 解码主循环 ----------
@@ -11229,7 +11304,7 @@ var __JSQR__ = (function () {
       + '　模块导出：' + (window.__LIBOUT__ || '无')
       + '　初始化异常：' + (window.__LIBERR__ || '无')
       + '\n  UA：' + navigator.userAgent
-      + '\n本文件应为 ' + '326372         '.replace(/\s+$/, '')
+      + '\n本文件应为 ' + '329823         '.replace(/\s+$/, '')
       + ' 字节；请核对大小（被截断就重新拷一份完整的过来）。');
   }
 
