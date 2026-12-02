@@ -172,9 +172,7 @@ def main() -> None:
     if not ok:
         sys.exit(1)
     print(f"\n完成 · {stamp}")
-    print("发送端直接用浏览器打开 web/send.html（file:// 即可，不需要 WebGL）")
-    print("接收端要通过 http://127.0.0.1 打开（getDisplayMedia 要安全上下文）：")
-    print("  python web/serve.py  然后访问 /recv.html")
+    print("两个页面都双击打开即可：web/send.html、web/recv.html（不需要服务器、不需要 WebGL）")
 
 
 if __name__ == "__main__":
