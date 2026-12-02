@@ -1249,7 +1249,7 @@ var __JSQR__;
 
   // ---------- 进度条：缺口地图 ----------
   // 480 列覆盖整份文件：蓝=已收完，浅蓝=部分收到，灰=缺口；中间的空洞再压一条琥珀
-  var BARCOLS = 480;
+  var BARCOLS = 240;          // 列宽约 3px：一列差一帧也能形成看得见的块，不被邻列盖掉
 
   function colOf(i) { return Math.floor(i * BARCOLS / (st.total || 1)); }
 
@@ -1282,21 +1282,37 @@ var __JSQR__;
 
     if (!st.total || !st.colGot) { return; }
 
+    // 每列的像素边界按整像素取整：相邻列不再互相压边，一列缺口不会被两侧蓝色吃掉
+    var bx = new Int32Array(BARCOLS + 1);
+    for (c = 0; c <= BARCOLS; c++) { bx[c] = Math.round(c * cw); }
+
     var reached = 0;
     for (c = 0; c < BARCOLS; c++) {
       if (st.colGot[c]) { reached = c; }
     }
+    // 先画收齐的列（蓝），再画没收齐的（浅蓝/琥珀），后者永远不会被前者盖住
+    for (c = 0; c <= reached; c++) {
+      if (!st.colWant[c] || st.colGot[c] < st.colWant[c]) { continue; }
+      g.fillStyle = '#2563eb';
+      g.fillRect(bx[c], ty, Math.max(1, bx[c + 1] - bx[c]), th);
+    }
+    // 条下面这条「缺口带」：这一列只要差一帧就画出来（哪怕只差 1/5 帧也是 1px 宽的实心块），
+    // 部分收到是浅蓝，一帧没收到是琥珀 —— 扫一眼就知道哪儿少了数据
+    var yBand = ty + th + 1, hBand = Math.max(3, Math.round(h * 0.18));
+    // 缺口带给一条浅灰轨道（只画到「已经播过的那一段」），缺口才好在灰色上显出来
+    g.fillStyle = '#eaeef4';
+    g.fillRect(0, yBand, bx[reached + 1], hBand);
     for (c = 0; c <= reached; c++) {
       var want = st.colWant[c], got = st.colGot[c];
-      if (!want || !got) { continue; }
-      g.fillStyle = got >= want ? '#2563eb' : '#93b4f5';
-      g.fillRect(Math.floor(c * cw), ty, Math.ceil(cw) + 0.5, th);
-    }
-    // 中间的空洞：已经越过它、但它还是空的 —— 这些才需要手动回退重发
-    for (c = 0; c <= reached; c++) {
-      if (st.colWant[c] && !st.colGot[c]) {
-        g.fillStyle = '#f59e0b';
-        g.fillRect(Math.floor(c * cw), ty + th + 1, Math.ceil(cw) + 0.5, 2);
+      if (!want || got >= want) { continue; }
+      var x0 = bx[c], x1 = Math.max(x0 + 1, bx[c + 1]);
+      g.fillStyle = got ? '#6f9df0' : '#f59e0b';
+      g.fillRect(x0, yBand, x1 - x0, hBand);
+      if (got) {
+        // 部分收到：条本身也按比例只填它收到的那些，顶端留出可见的空
+        var hh = Math.max(1, Math.round(th * got / want));
+        g.fillStyle = '#93b4f5';
+        g.fillRect(x0, ty + th - hh, x1 - x0, hh);
       }
     }
     // 发送端当前播到哪一屏：游标跟着它走（重复帧也跟，绕回重播时就回到左边）

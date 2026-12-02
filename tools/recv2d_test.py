@@ -235,6 +235,11 @@ RECV_PROBE = r"""
             return { w: e.width, h: e.height, px: d ? [d[0], d[1], d[2]] : null, url: url,
                      rect: r };
           })(),
+          bar: (function () {
+            var e = document.getElementById('gapbar');
+            if (!e) { return null; }
+            try { return e.toDataURL('image/png'); } catch (err) { return null; }
+          })(),
           imgs: { n: imgs.length, loaded: loaded, err: window.__IMGERR__ || 0,
                   slow: window.__READYSLOW__ || null,
                   wired: typeof document.getElementById('btnStart').onclick },
@@ -429,6 +434,11 @@ def main() -> None:
         import base64
         Path(args.shot).write_bytes(base64.b64decode(_pv["url"].split(",", 1)[1]))
         print("预览图已存：", args.shot)
+        _bar = r.get("bar") or ""
+        if _bar.startswith("data:image"):
+            out = Path(args.shot).with_name(Path(args.shot).stem + "-bar.png")
+            out.write_bytes(base64.b64decode(_bar.split(",", 1)[1]))
+            print("缺口条已存：", out)
     _roi = (_s.get("roi") or None)
     if _pv and _roi:
         _ok = (_pv["w"] >= 400 and _pv["h"] >= 200
